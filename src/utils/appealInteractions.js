@@ -13,7 +13,7 @@ const { config } = require('../config');
 const db = require('../database/db');
 const logger = require('./logger');
 const { sendAppealLog } = require('./appealLogger');
-const MINIMUM_GEAR_SCORE = 6000;
+const MINIMUM_GEAR_SCORE = 16000;
 
 /**
  * Validasi apakah seorang member memiliki izin Staff/Owner
@@ -104,7 +104,7 @@ function buildStaffEmbed(appeal, voteCounts = null) {
       name: '⚔️ Gear Score',
       value: gearScore === null
         ? '*Not provided*'
-        : `**${gearScore.toLocaleString('en-US')} GS**${gearScore < MINIMUM_GEAR_SCORE ? '\n⚠️ Below the 6,000 GS minimum' : ''}`,
+        : `**${gearScore.toLocaleString('en-US')} GS**${gearScore < MINIMUM_GEAR_SCORE ? '\n⚠️ Below the 16,000 GS minimum' : ''}`,
       inline: true,
     },
     {
@@ -385,7 +385,7 @@ function createSimplifiedAppealModal() {
     .setCustomId('appeal_input_gear_score')
     .setLabel('What is your Gear Score (GS)?')
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder('Enter your current GS as a whole number (e.g. 6500)')
+    .setPlaceholder('Enter your current GS as a whole number (e.g. 16500)')
     .setMinLength(1)
     .setMaxLength(9)
     .setRequired(true);
@@ -490,7 +490,7 @@ async function handleAppealButton(interaction) {
         '• <t:1767353400:t> — Evening Raid\n' +
         '• <t:1767357000:t> — Night Raid\n\n' +
         '**5. Minimum GS Requirement**\n' +
-        'Applicants must have at least 6,000 Gear Score (GS). After submitting, reply to the bot DM with a clear screenshot of your current Gear Score.\n\n' +
+        'Applicants must have at least 16,000 Gear Score (GS). After submitting, reply to the bot DM with a clear screenshot of your current Gear Score.\n\n' +
         '**6. Activity Requirement**\n' +
         'Members must not be inactive for more than 3 consecutive days without notifying the Owner.\n\n' +
         '⛔ **Important:** Staff will manually verify your actual Gear Score. If it does not match the value in your application and your appeal is denied for this mismatch, you will be permanently blocked from submitting future appeals.\n\n' +
