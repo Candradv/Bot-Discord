@@ -7,7 +7,7 @@ const REQUIREMENTS = [
   { name: 'Daily Donation', value: 'Daily Donation' },
   { name: 'Guild Raid', value: 'Guild Raid' },
   { name: 'Boss Raid Schedule', value: 'Boss Raid Schedule' },
-  { name: 'Minimum GS (16,000+)', value: 'Minimum GS Requirement' },
+  { name: 'Minimum GS (15,000+)', value: 'Minimum GS Requirement' },
   { name: 'Activity (maximum 3 days offline)', value: 'Activity Requirement' },
 ];
 

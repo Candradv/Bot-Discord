@@ -13,7 +13,7 @@ const { config } = require('../config');
 const db = require('../database/db');
 const logger = require('./logger');
 const { sendAppealLog } = require('./appealLogger');
-const MINIMUM_GEAR_SCORE = 16000;
+const MINIMUM_GEAR_SCORE = 15000;
 
 /**
  * Validasi apakah seorang member memiliki izin Staff/Owner
