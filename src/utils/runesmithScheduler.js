@@ -481,12 +481,21 @@ function startRunesmithScheduler(client) {
 
   logger.info('[RUNESMITH SCHEDULER] Background scheduler Wandering Runesmith diaktifkan (interval 20 detik).');
 
-  // Pastikan sticky role button aktif di channel yang dikonfigurasi (atau default ke runesmithChannelId)
+  // Pastikan sticky role button aktif di channel Runesmith (pindahkan jika sebelumnya sempat nyasar ke channel raid)
   const existingSticky = db.getStickyPanel(RUNESMITH_STICKY_KEY);
-  const initialStickyChannelId =
-    existingSticky?.channel_id || config.runesmithChannelId || null;
+  const movedFromRaid =
+    existingSticky?.channel_id &&
+    config.raidReminderChannelId &&
+    existingSticky.channel_id === config.raidReminderChannelId &&
+    config.runesmithChannelId &&
+    config.runesmithChannelId !== config.raidReminderChannelId;
+
+  const initialStickyChannelId = movedFromRaid
+    ? config.runesmithChannelId
+    : existingSticky?.channel_id || config.runesmithChannelId || null;
+
   if (initialStickyChannelId && initialStickyChannelId !== STICKY_DISABLED_CHANNEL) {
-    refreshRunesmithSticky(client, initialStickyChannelId, { onlyIfMoved: true }).catch((err) =>
+    refreshRunesmithSticky(client, initialStickyChannelId, { onlyIfMoved: !movedFromRaid }).catch((err) =>
       logger.error('Error saat initial Runesmith sticky check:', err)
     );
   }
