@@ -7,7 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node --max-old-space-size=128 src/index.js",
     "dev": "node --watch src/index.js",
     "deploy": "node src/deploy-commands.js",
     "test": "echo \"Error: no test specified\" && exit 1"

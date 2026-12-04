@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, Collection, Options } = require('discord.js');
 const { config, validateConfig } = require('./config');
 const { loadEvents } = require('./handlers/eventHandler');
 const { loadCommands } = require('./handlers/commandHandler');
@@ -13,7 +13,7 @@ process.on('uncaughtException', (error) => {
   logger.error('Uncaught Exception:', error);
 });
 
-// Initialize Discord Client with minimal required intents
+// Initialize Discord Client with minimal intents & memory-optimized caches
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -21,6 +21,51 @@ const client = new Client({
     GatewayIntentBits.DirectMessages,
   ],
   partials: [Partials.Channel, Partials.Message],
+  makeCache: Options.cacheWithLimits({
+    ...Options.DefaultMakeCacheSettings,
+    MessageManager: 0,
+    GuildMessageManager: 0,
+    DMMessageManager: 0,
+    ReactionManager: 0,
+    ReactionUserManager: 0,
+    GuildEmojiManager: 0,
+    ApplicationEmojiManager: 0,
+    GuildStickerManager: 0,
+    GuildSoundboardSoundManager: 0,
+    GuildBanManager: 0,
+    GuildInviteManager: 0,
+    GuildScheduledEventManager: 0,
+    PresenceManager: 0,
+    VoiceStateManager: 0,
+    StageInstanceManager: 0,
+    ThreadManager: 0,
+    ThreadMemberManager: 0,
+    AutoModerationRuleManager: 0,
+    EntitlementManager: 0,
+    GuildMemberManager: {
+      maxSize: 50,
+      keepOverLimit: (member) => member.id === member.client.user?.id,
+    },
+    UserManager: {
+      maxSize: 50,
+      keepOverLimit: (user) => user.id === user.client.user?.id,
+    },
+  }),
+  sweepers: {
+    ...Options.DefaultSweeperSettings,
+    messages: {
+      interval: 900, // 15 menit
+      lifetime: 600,
+    },
+    users: {
+      interval: 1800, // 30 menit
+      filter: () => (user) => user.id !== user.client.user?.id,
+    },
+    guildMembers: {
+      interval: 1800, // 30 menit
+      filter: () => (member) => member.id !== member.client.user?.id,
+    },
+  },
 });
 
 // Command registry collection
