@@ -10,6 +10,8 @@ const {
 } = require('../utils/appealInteractions');
 const {
   RUNESMITH_ROLE_BUTTON_ID,
+  RUNESMITH_SCHEDULE_BUTTON_ID,
+  handleRunesmithScheduleButton,
   handleRunesmithRoleButton,
 } = require('../utils/runesmithScheduler');
 
@@ -46,6 +48,8 @@ module.exports = {
           await handleAppealButton(interaction);
         } else if (interaction.customId === RUNESMITH_ROLE_BUTTON_ID) {
           await handleRunesmithRoleButton(interaction);
+        } else if (interaction.customId === RUNESMITH_SCHEDULE_BUTTON_ID) {
+          await handleRunesmithScheduleButton(interaction);
         } else {
           logger.info(`Generic button interaction received: ${interaction.customId} by ${interaction.user.tag}`);
           if (!interaction.replied && !interaction.deferred) {

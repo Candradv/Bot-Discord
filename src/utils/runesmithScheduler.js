@@ -10,6 +10,7 @@ const db = require('../database/db');
 const logger = require('./logger');
 
 const RUNESMITH_ROLE_BUTTON_ID = 'runesmith_btn_toggle_role';
+const RUNESMITH_SCHEDULE_BUTTON_ID = 'runesmith_btn_schedule';
 const RUNESMITH_STICKY_KEY = 'runesmith_role';
 const STICKY_DISABLED_CHANNEL = 'DISABLED';
 
@@ -132,7 +133,12 @@ function buildRunesmithRoleRow() {
       .setCustomId(RUNESMITH_ROLE_BUTTON_ID)
       .setLabel('Get / Remove Runesmith Ping')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('🔔')
+      .setEmoji('🔔'),
+    new ButtonBuilder()
+      .setCustomId(RUNESMITH_SCHEDULE_BUTTON_ID)
+      .setLabel('View Runesmith Schedule')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('📅')
   );
 }
 
@@ -313,6 +319,18 @@ function buildRunesmithScheduleEmbed() {
 /**
  * Handler toggle role ping Wandering Runesmith (dipakai tombol & slash command)
  */
+async function handleRunesmithScheduleButton(interaction) {
+  const embed = buildRunesmithScheduleEmbed();
+  if (!embed) {
+    return interaction.reply({
+      content: 'Failed to calculate upcoming Wandering Runesmith visits.',
+      ephemeral: true,
+    });
+  }
+
+  return interaction.reply({ embeds: [embed], ephemeral: true });
+}
+
 async function handleRunesmithRoleButton(interaction) {
   if (!interaction.inGuild()) {
     return interaction.reply({
@@ -483,18 +501,12 @@ function startRunesmithScheduler(client) {
 
   // Pastikan sticky role button aktif di channel Runesmith (pindahkan jika masih berada di channel lama)
   const existingSticky = db.getStickyPanel(RUNESMITH_STICKY_KEY);
-  const stickyNeedsMove =
-    config.runesmithChannelId &&
-    existingSticky?.channel_id &&
-    existingSticky.channel_id !== STICKY_DISABLED_CHANNEL &&
-    existingSticky.channel_id !== config.runesmithChannelId;
-
   const initialStickyChannelId = config.runesmithChannelId
     || existingSticky?.channel_id
     || null;
 
   if (initialStickyChannelId && initialStickyChannelId !== STICKY_DISABLED_CHANNEL) {
-    refreshRunesmithSticky(client, initialStickyChannelId, { onlyIfMoved: !stickyNeedsMove }).catch((err) =>
+    refreshRunesmithSticky(client, initialStickyChannelId).catch((err) =>
       logger.error('Error saat initial Runesmith sticky check:', err)
     );
   }
@@ -512,6 +524,7 @@ function startRunesmithScheduler(client) {
 module.exports = {
   RUNESMITH_SCHEDULE,
   RUNESMITH_ROLE_BUTTON_ID,
+  RUNESMITH_SCHEDULE_BUTTON_ID,
   RUNESMITH_STICKY_KEY,
   REMINDER_MINUTES,
   getVisitForBlock,
@@ -524,6 +537,7 @@ module.exports = {
   scheduleRunesmithStickyRefresh,
   disableRunesmithSticky,
   shouldIgnoreStickyMessage,
+  handleRunesmithScheduleButton,
   handleRunesmithRoleButton,
   sendRunesmithNotification,
   checkUpcomingRunesmith,
