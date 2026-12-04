@@ -165,7 +165,7 @@ const recentNotifMessageIds = new Set();
 /**
  * Menghapus pesan sticky lama (jika ada) dan mengirim ulang di posisi paling bawah channel
  */
-function refreshRunesmithSticky(client, targetChannelId = null, { onlyIfMoved = false } = {}) {
+function refreshRunesmithSticky(client, targetChannelId = null) {
   stickyQueue = stickyQueue
     .then(async () => {
       const existing = db.getStickyPanel(RUNESMITH_STICKY_KEY);
@@ -181,12 +181,14 @@ function refreshRunesmithSticky(client, targetChannelId = null, { onlyIfMoved = 
         return null;
       }
 
-      // Jika hanya mengecek saat startup dan pesan sticky masih paling bawah, jangan kirim ulang
+      // Jangan hapus dan kirim ulang bila sticky sudah menjadi pesan terakhir.
+      // Guard ini juga mencegah refresh berulang pada bot/send/notifier event.
+      const latestMessages = await channel.messages.fetch({ limit: 1 }).catch(() => null);
+      const latestMessageId = latestMessages?.first()?.id || channel.lastMessageId;
       if (
-        onlyIfMoved &&
         existing?.channel_id === channelId &&
         existing?.message_id &&
-        channel.lastMessageId === existing.message_id
+        latestMessageId === existing.message_id
       ) {
         return existing.message_id;
       }
