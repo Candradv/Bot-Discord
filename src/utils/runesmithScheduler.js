@@ -154,6 +154,7 @@ function buildRunesmithStickyEmbed() {
 let stickyQueue = Promise.resolve();
 let stickyDebounceTimer = null;
 let isPostingSticky = false;
+const recentNotifMessageIds = new Set();
 
 /**
  * Menghapus pesan sticky lama (jika ada) dan mengirim ulang di posisi paling bawah channel
@@ -265,6 +266,7 @@ function disableRunesmithSticky(client) {
 
 function shouldIgnoreStickyMessage(message) {
   if (isPostingSticky || !message?.guildId) return true;
+  if (recentNotifMessageIds.has(message.id)) return true;
   const sticky = db.getStickyPanel(RUNESMITH_STICKY_KEY);
   if (!sticky || sticky.channel_id === STICKY_DISABLED_CHANNEL) return true;
   if (sticky.channel_id !== message.channelId) return true;
@@ -273,12 +275,48 @@ function shouldIgnoreStickyMessage(message) {
 }
 
 /**
- * Handler tombol Get / Remove role ping Wandering Runesmith
+ * Membangun Embed jadwal 5 kemunculan Wandering Runesmith berikutnya
+ */
+function buildRunesmithScheduleEmbed() {
+  const visits = getUpcomingVisits(5);
+  if (visits.length === 0) return null;
+
+  const [first, ...rest] = visits;
+  const statusLine = first.active
+    ? `✦ **Here now!** Leaves <t:${first.end}:t> (<t:${first.end}:R>)`
+    : `🔮 **Next visit:** <t:${first.start}:t> – <t:${first.end}:t> (<t:${first.start}:R>)`;
+
+  const upcomingLines = [
+    `1. <t:${first.start}:f> – <t:${first.end}:t> ${first.active ? '`(ACTIVE NOW)`' : `(<t:${first.start}:R>)`}`,
+    ...rest.map((visit, idx) => `${idx + 2}. <t:${visit.start}:f> (<t:${visit.start}:R>)`),
+  ];
+
+  return new EmbedBuilder()
+    .setTitle('🔮 Wandering Runesmith Schedule')
+    .setColor(first.active ? 0x9b59b6 : 0x3498db)
+    .setDescription(
+      `${statusLine}\n\n` +
+      `📅 **Upcoming Visits (Auto Local Time):**\n` +
+      upcomingLines.join('\n')
+    )
+    .addFields({
+      name: '🔔 Automatic Notifications',
+      value: config.runesmithChannelId
+        ? `Active in <#${config.runesmithChannelId}> (**5 minutes before** & **when he appears**)`
+        : '⚠️ Notifier channel is not configured yet (`RUNESMITH_CHANNEL_ID` / `RAID_REMINDER_CHANNEL_ID`).',
+      inline: false,
+    })
+    .setFooter({ text: 'Synced with theforge.gg/runesmith • Stays 15 minutes per visit' })
+    .setTimestamp();
+}
+
+/**
+ * Handler toggle role ping Wandering Runesmith (dipakai tombol & slash command)
  */
 async function handleRunesmithRoleButton(interaction) {
   if (!interaction.inGuild()) {
     return interaction.reply({
-      content: 'This button can only be used inside a Discord server.',
+      content: 'This action can only be used inside a Discord server.',
       ephemeral: true,
     });
   }
@@ -354,14 +392,26 @@ async function sendRunesmithNotification(client, { visit, minutesBefore, nextVis
     const sticky = db.getStickyPanel(RUNESMITH_STICKY_KEY);
     const hasStickyInSameChannel = sticky && sticky.channel_id === channel.id;
 
-    await channel.send({
+    const sentNotif = await channel.send({
       content: roleMention,
       embeds: [embed],
       components: hasStickyInSameChannel ? [] : [buildRunesmithRoleRow()],
     });
 
+    if (sentNotif?.id) {
+      recentNotifMessageIds.add(sentNotif.id);
+      if (recentNotifMessageIds.size > 20) {
+        const oldest = recentNotifMessageIds.values().next().value;
+        recentNotifMessageIds.delete(oldest);
+      }
+    }
+
     if (hasStickyInSameChannel) {
-      scheduleRunesmithStickyRefresh(client, channel.id, 300);
+      if (stickyDebounceTimer) {
+        clearTimeout(stickyDebounceTimer);
+        stickyDebounceTimer = null;
+      }
+      await refreshRunesmithSticky(client, channel.id);
     }
 
     logger.info(
@@ -459,6 +509,7 @@ module.exports = {
   getVisitForBlock,
   getUpcomingVisits,
   buildRunesmithNotificationEmbed,
+  buildRunesmithScheduleEmbed,
   buildRunesmithRoleRow,
   buildRunesmithStickyEmbed,
   refreshRunesmithSticky,

@@ -1,9 +1,11 @@
-const { SlashCommandBuilder, EmbedBuilder, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, ChannelType } = require('discord.js');
 const { config } = require('../config');
 const { isStaff } = require('../utils/appealInteractions');
 const {
   RUNESMITH_SCHEDULE,
   getUpcomingVisits,
+  buildRunesmithScheduleEmbed,
+  handleRunesmithRoleButton,
   sendRunesmithNotification,
   refreshRunesmithSticky,
   disableRunesmithSticky,
@@ -12,11 +14,22 @@ const {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('runesmith')
-    .setDescription('Wandering Runesmith schedule and notification tools')
+    .setDescription('Wandering Runesmith schedule, ping role, and notification tools')
     .addSubcommand((sub) =>
       sub
         .setName('schedule')
         .setDescription('Check the current and next 5 Wandering Runesmith visits')
+        .addBooleanOption((option) =>
+          option
+            .setName('public')
+            .setDescription('Show the schedule publicly in this channel (default: only you)')
+            .setRequired(false)
+        )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('role')
+        .setDescription('Get or remove your Wandering Runesmith ping role')
     )
     .addSubcommand((sub) =>
       sub
@@ -63,43 +76,20 @@ module.exports = {
     const subcommand = interaction.options.getSubcommand();
 
     if (subcommand === 'schedule') {
-      const visits = getUpcomingVisits(5);
-      if (visits.length === 0) {
+      const embed = buildRunesmithScheduleEmbed();
+      if (!embed) {
         return interaction.reply({
           content: '❌ Failed to calculate upcoming Wandering Runesmith visits.',
           ephemeral: true,
         });
       }
 
-      const [first, ...rest] = visits;
-      const statusLine = first.active
-        ? `✦ **Here now!** Leaves <t:${first.end}:t> (<t:${first.end}:R>)`
-        : `🔮 **Next visit:** <t:${first.start}:t> – <t:${first.end}:t> (<t:${first.start}:R>)`;
+      const isPublic = interaction.options.getBoolean('public') ?? false;
+      return interaction.reply({ embeds: [embed], ephemeral: !isPublic });
+    }
 
-      const upcomingLines = [
-        `1. <t:${first.start}:f> – <t:${first.end}:t> ${first.active ? '`(ACTIVE NOW)`' : `(<t:${first.start}:R>)`}`,
-        ...rest.map((visit, idx) => `${idx + 2}. <t:${visit.start}:f> (<t:${visit.start}:R>)`),
-      ];
-
-      const embed = new EmbedBuilder()
-        .setTitle('🔮 Wandering Runesmith Schedule')
-        .setColor(first.active ? 0x9b59b6 : 0x3498db)
-        .setDescription(
-          `${statusLine}\n\n` +
-          `📅 **Upcoming Visits (Auto Local Time):**\n` +
-          upcomingLines.join('\n')
-        )
-        .addFields({
-          name: '🔔 Automatic Notifications',
-          value: config.runesmithChannelId
-            ? `Active in <#${config.runesmithChannelId}> (**5 minutes before** & **when he appears**)`
-            : '⚠️ Notifier channel is not configured yet (`RUNESMITH_CHANNEL_ID` / `RAID_REMINDER_CHANNEL_ID`).',
-          inline: false,
-        })
-        .setFooter({ text: 'Synced with theforge.gg/runesmith • Stays 15 minutes per visit' })
-        .setTimestamp();
-
-      return interaction.reply({ embeds: [embed], ephemeral: true });
+    if (subcommand === 'role') {
+      return handleRunesmithRoleButton(interaction);
     }
 
     if (subcommand === 'test') {
