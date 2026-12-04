@@ -13,6 +13,9 @@ const config = {
   // Raid Reminder
   raidReminderChannelId: process.env.RAID_REMINDER_CHANNEL_ID,
   raidReminderRoleId: process.env.RAID_REMINDER_ROLE_ID,
+  // Wandering Runesmith Notifier (fallback ke Raid Reminder jika tidak diisi terpisah)
+  runesmithChannelId: process.env.RUNESMITH_CHANNEL_ID || process.env.RAID_REMINDER_CHANNEL_ID,
+  runesmithRoleId: process.env.RUNESMITH_ROLE_ID || process.env.RAID_REMINDER_ROLE_ID,
   // Backwards compatibility aliases
   appealChannelId: process.env.JOIN_APPEAL_CHANNEL_ID || process.env.APPEAL_CHANNEL_ID,
   staffChannelId: process.env.GUILD_APPEAL_CHANNEL_ID || process.env.STAFF_CHANNEL_ID,

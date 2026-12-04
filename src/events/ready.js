@@ -1,6 +1,7 @@
 const { Events, PermissionFlagsBits } = require('discord.js');
 const { config } = require('../config');
 const { startRaidScheduler } = require('../utils/raidScheduler');
+const { startRunesmithScheduler } = require('../utils/runesmithScheduler');
 const logger = require('../utils/logger');
 
 /**
@@ -55,8 +56,12 @@ module.exports = {
     if (config.raidReminderChannelId) {
       await validateChannel(client, config.raidReminderChannelId, 'RAID_REMINDER_CHANNEL_ID');
     }
+    if (config.runesmithChannelId && config.runesmithChannelId !== config.raidReminderChannelId) {
+      await validateChannel(client, config.runesmithChannelId, 'RUNESMITH_CHANNEL_ID');
+    }
 
-    // Aktifkan Background Scheduler Notifikasi Raid Otomatis
+    // Aktifkan Background Scheduler Notifikasi Raid & Wandering Runesmith Otomatis
     startRaidScheduler(client);
+    startRunesmithScheduler(client);
   },
 };

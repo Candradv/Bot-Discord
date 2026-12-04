@@ -78,6 +78,13 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_warnings_appeal ON warnings(appeal_id);
+
+  CREATE TABLE IF NOT EXISTS sticky_panels (
+    key TEXT PRIMARY KEY,
+    channel_id TEXT NOT NULL,
+    message_id TEXT DEFAULT NULL,
+    updated_at INTEGER NOT NULL
+  );
 `);
 
 // Safe Schema Migration for Appeals (Tahap 3 & Format Revisi)
@@ -547,6 +554,40 @@ function getWarningCount(appealId) {
   return Number(row?.total || 0);
 }
 
+const stmtGetStickyPanel = db.prepare(`
+  SELECT key, channel_id, message_id, updated_at
+  FROM sticky_panels
+  WHERE key = ?
+  LIMIT 1;
+`);
+
+const stmtUpsertStickyPanel = db.prepare(`
+  INSERT INTO sticky_panels (key, channel_id, message_id, updated_at)
+  VALUES (?, ?, ?, ?)
+  ON CONFLICT(key) DO UPDATE SET
+    channel_id = excluded.channel_id,
+    message_id = excluded.message_id,
+    updated_at = excluded.updated_at;
+`);
+
+const stmtDeleteStickyPanel = db.prepare(`
+  DELETE FROM sticky_panels WHERE key = ?;
+`);
+
+function getStickyPanel(key) {
+  return stmtGetStickyPanel.get(key) || null;
+}
+
+function upsertStickyPanel(key, channelId, messageId) {
+  const now = Date.now();
+  stmtUpsertStickyPanel.run(key, channelId, messageId || null, now);
+  return { key, channel_id: channelId, message_id: messageId || null, updated_at: now };
+}
+
+function deleteStickyPanel(key) {
+  stmtDeleteStickyPanel.run(key);
+}
+
 module.exports = {
   db,
   getActiveAppealByUser,
@@ -570,4 +611,7 @@ module.exports = {
   addWarning,
   getWarningsByAppeal,
   getWarningCount,
+  getStickyPanel,
+  upsertStickyPanel,
+  deleteStickyPanel,
 };

@@ -6,10 +6,21 @@ const {
   buildStaffEmbed,
   buildAppealActionRows,
 } = require('../utils/appealInteractions');
+const {
+  shouldIgnoreStickyMessage,
+  scheduleRunesmithStickyRefresh,
+} = require('../utils/runesmithScheduler');
 
 module.exports = {
   name: Events.MessageCreate,
   async execute(message, client) {
+    if (message.guildId) {
+      if (!shouldIgnoreStickyMessage(message)) {
+        scheduleRunesmithStickyRefresh(client, message.channelId);
+      }
+      return;
+    }
+
     if (!message.guildId && !message.author.bot) {
       const appeal = db.getActiveAppealByUser(message.author.id);
       if (!appeal) {

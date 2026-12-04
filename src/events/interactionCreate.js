@@ -8,6 +8,10 @@ const {
   handleStaffRejectModal,
   handleStaffWarnModal,
 } = require('../utils/appealInteractions');
+const {
+  RUNESMITH_ROLE_BUTTON_ID,
+  handleRunesmithRoleButton,
+} = require('../utils/runesmithScheduler');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -40,6 +44,8 @@ module.exports = {
           await handleStaffReviewButton(interaction);
         } else if (interaction.customId.startsWith('appeal_btn_')) {
           await handleAppealButton(interaction);
+        } else if (interaction.customId === RUNESMITH_ROLE_BUTTON_ID) {
+          await handleRunesmithRoleButton(interaction);
         } else {
           logger.info(`Generic button interaction received: ${interaction.customId} by ${interaction.user.tag}`);
           if (!interaction.replied && !interaction.deferred) {
