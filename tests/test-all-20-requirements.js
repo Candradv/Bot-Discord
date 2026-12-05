@@ -137,6 +137,9 @@ async function run20MandatoryTests() {
     !formInputIds.includes('appeal_input_gear_score') ||
     !formInputIds.includes('appeal_input_roblox_experience') ||
     !formInputIds.includes('appeal_input_guildless_ready') ||
+    !formModal.components.find((component) =>
+      component.component.custom_id === 'appeal_input_guildless_ready')
+      ?.component.options.some((option) => option.value === 'penalty') ||
     formModal.components.length > 5 ||
     formInputIds.some((id) => id.includes('screenshot'))
   ) {

@@ -123,9 +123,14 @@ function buildStaffEmbed(appeal, voteCounts = null) {
     },
     {
       name: '🚪 Guild Status',
-      value: appeal.guildless_ready
-        ? '✅ Guildless for 24 hours and ready to join'
-        : '⏳ 24-hour guildless status not confirmed',
+      value: [
+        appeal.guildless_ready
+          ? '✅ Guildless for 24 hours and ready to join'
+          : '⏳ 24-hour guildless status not confirmed',
+        ...(appeal.guild_penalty
+          ? [`⚠️ Still under a penalty for leaving the previous guild — **${appeal.guild_penalty_hours} hour${appeal.guild_penalty_hours === 1 ? '' : 's'} remaining**`]
+          : []),
+      ].join('\n'),
       inline: true,
     },
     {
@@ -501,11 +506,17 @@ function createSimplifiedAppealModal() {
     .setCustomId('appeal_input_guildless_ready')
     .setRequired(false)
     .setMinValues(0)
-    .setMaxValues(1)
-    .setOptions({
-      label: 'Yes, I have been guildless for 24 hours and am ready to join',
-      value: 'ready',
-    });
+    .setMaxValues(2)
+    .setOptions(
+      {
+        label: 'Yes, I have been guildless for 24 hours and am ready to join',
+        value: 'ready',
+      },
+      {
+        label: 'I am still under a penalty for leaving my previous guild',
+        value: 'penalty',
+      },
+    );
 
   modal.addLabelComponents(
     new LabelBuilder()
@@ -519,10 +530,11 @@ function createSimplifiedAppealModal() {
       .setTextInputComponent(alasanInput),
     new LabelBuilder()
       .setLabel('Level / activity and play schedule')
+      .setDescription('If penalty is checked, start with `Penalty: 12 hours;`.')
       .setTextInputComponent(robloxExperienceInput),
     new LabelBuilder()
       .setLabel('Guild status')
-      .setDescription('Check this if you can be invited immediately after approval.')
+      .setDescription('Check readiness after 24 hours guildless and/or an active penalty.')
       .setCheckboxGroupComponent(guildlessReadyInput),
   );
 
@@ -682,10 +694,26 @@ async function handleAppealModal(interaction) {
     const robloxUsername = interaction.fields.getTextInputValue('appeal_input_roblox_username').trim();
     const gearScoreInput = interaction.fields.getTextInputValue('appeal_input_gear_score').trim();
     const alasan = (interaction.fields.getTextInputValue('appeal_input_alasan') || '').trim().slice(0, 500);
-    const robloxExperience = interaction.fields.getTextInputValue('appeal_input_roblox_experience').trim().slice(0, 200);
-    const guildlessReady =
-      typeof interaction.fields.getCheckboxGroup === 'function' &&
-      interaction.fields.getCheckboxGroup('appeal_input_guildless_ready').includes('ready');
+    let robloxExperience = interaction.fields.getTextInputValue('appeal_input_roblox_experience').trim().slice(0, 200);
+    const guildStatusSelections = typeof interaction.fields.getCheckboxGroup === 'function'
+      ? interaction.fields.getCheckboxGroup('appeal_input_guildless_ready')
+      : [];
+    const guildlessReady = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('ready');
+    const guildPenalty = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('penalty');
+    let guildPenaltyHours = null;
+
+    if (guildPenalty) {
+      const penaltyMatch = robloxExperience.match(/^Penalty:\s*(\d+)\s+hours?;\s*(.*)$/i);
+      const parsedHours = penaltyMatch ? Number(penaltyMatch[1]) : NaN;
+      if (!Number.isSafeInteger(parsedHours) || parsedHours < 1) {
+        return interaction.editReply({
+          content: '❌ Since you selected the guild penalty checkbox, start the next field with the remaining time in this format: `Penalty: 12 hours;`.',
+        });
+      }
+
+      guildPenaltyHours = parsedHours;
+      robloxExperience = penaltyMatch[2].trim();
+    }
 
     if (!/^\d{1,9}$/.test(gearScoreInput) || !Number.isSafeInteger(Number(gearScoreInput))) {
       return interaction.editReply({
@@ -763,6 +791,8 @@ async function handleAppealModal(interaction) {
         rulesAgreed: 1,
         memberRating,
         guildlessReady,
+        guildPenalty,
+        guildPenaltyHours,
       });
     } catch (dbError) {
       logger.error('Gagal menyimpan appeal ke database SQLite:', dbError);

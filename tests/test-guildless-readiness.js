@@ -14,6 +14,8 @@ async function run() {
   const applicantIds = [
     `1${Date.now()}001`,
     `1${Date.now()}002`,
+    `1${Date.now()}003`,
+    `1${Date.now()}004`,
   ];
   const sentStaffDms = [];
   const sentApplicantDms = new Set();
@@ -67,12 +69,14 @@ async function run() {
     },
   };
 
-  function makeInteraction(userId, ready) {
+  function makeInteraction(userId, ready, penalty = false, remainingHours = 12) {
     const textInputs = {
       appeal_input_roblox_username: 'ReadyPlayer',
       appeal_input_gear_score: '16500',
       appeal_input_alasan: 'I would like to join the guild.',
-      appeal_input_roblox_experience: 'Level 85, active daily, plays every day.',
+      appeal_input_roblox_experience: penalty && remainingHours !== null
+        ? `Penalty: ${remainingHours} hours; Level 85, active daily, plays every day.`
+        : 'Level 85, active daily, plays every day.',
     };
 
     return {
@@ -82,7 +86,10 @@ async function run() {
       client,
       fields: {
         getTextInputValue: (field) => textInputs[field],
-        getCheckboxGroup: () => ready ? ['ready'] : [],
+        getCheckboxGroup: () => [
+          ...(ready ? ['ready'] : []),
+          ...(penalty ? ['penalty'] : []),
+        ],
       },
       deferReply: async () => {},
       editReply: async () => {},
@@ -93,7 +100,14 @@ async function run() {
     const modal = appealInteractions.createSimplifiedAppealModal().toJSON();
     const readinessLabel = modal.components.find((component) =>
       component.component.custom_id === 'appeal_input_guildless_ready');
-    if (modal.components.length !== 5 || !readinessLabel || readinessLabel.component.required !== false) {
+    const statusOptions = readinessLabel?.component.options.map((option) => option.value) || [];
+    if (
+      modal.components.length !== 5 ||
+      !readinessLabel ||
+      readinessLabel.component.required !== false ||
+      !statusOptions.includes('ready') ||
+      !statusOptions.includes('penalty')
+    ) {
       throw new Error('Guildless readiness checkbox is missing or the modal is invalid');
     }
     if (modal.components.some((component) => component.component.type === 4 && component.component.label)) {
@@ -120,7 +134,30 @@ async function run() {
       throw new Error('Unchecked readiness should not notify Owner/Officer');
     }
 
-    console.log('Guildless readiness checkbox, staff embed, and Owner/Officer DMs passed.');
+    await appealInteractions.handleAppealModal(makeInteraction(applicantIds[2], false, true));
+    const penaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[2]);
+    const penaltyStatus = submittedAppealEmbed.data.fields.find((field) => field.name === '🚪 Guild Status');
+    if (
+      penaltyAppeal?.guild_penalty !== 1 ||
+      penaltyAppeal?.guild_penalty_hours !== 12 ||
+      penaltyAppeal?.roblox_experience !== 'Level 85, active daily, plays every day.' ||
+      !penaltyStatus?.value.includes('12 hours remaining')
+    ) {
+      throw new Error('Selected guild penalty and remaining hours were not stored and shown to staff');
+    }
+
+    let invalidPenaltyReply = '';
+    const invalidPenaltyInteraction = makeInteraction(applicantIds[3], false, true, null);
+    invalidPenaltyInteraction.editReply = async (payload) => {
+      invalidPenaltyReply = payload.content;
+    };
+    await appealInteractions.handleAppealModal(invalidPenaltyInteraction);
+    const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
+    if (!invalidPenaltyReply.includes('remaining time') || invalidPenaltyAppeal) {
+      throw new Error('A selected guild penalty without remaining hours was accepted');
+    }
+
+    console.log('Guild status checkboxes, penalty hours, staff embed, and Owner/Officer DMs passed.');
   } finally {
     for (const userId of applicantIds) {
       db.db.prepare('DELETE FROM appeals WHERE user_id = ?').run(userId);

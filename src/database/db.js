@@ -31,6 +31,8 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
     permanent_block INTEGER NOT NULL DEFAULT 0,
     guildless_ready INTEGER NOT NULL DEFAULT 0,
+    guild_penalty INTEGER NOT NULL DEFAULT 0,
+    guild_penalty_hours INTEGER DEFAULT NULL,
     channel_id TEXT DEFAULT NULL,
     message_id TEXT DEFAULT NULL,
     created_at INTEGER NOT NULL,
@@ -128,6 +130,12 @@ if (!colNames.has('permanent_block')) {
 if (!colNames.has('guildless_ready')) {
   db.exec('ALTER TABLE appeals ADD COLUMN guildless_ready INTEGER NOT NULL DEFAULT 0;');
 }
+if (!colNames.has('guild_penalty')) {
+  db.exec('ALTER TABLE appeals ADD COLUMN guild_penalty INTEGER NOT NULL DEFAULT 0;');
+}
+if (!colNames.has('guild_penalty_hours')) {
+  db.exec('ALTER TABLE appeals ADD COLUMN guild_penalty_hours INTEGER DEFAULT NULL;');
+}
 
 db.exec(`
   INSERT INTO appeal_user_blocks (user_id, reason, blocked_by, blocked_at)
@@ -184,8 +192,9 @@ const stmtInsertAppeal = db.prepare(`
   INSERT INTO appeals (
     appeal_code, user_id, user_tag, ign, age_timezone, 
     reason, experience, screenshot_url, gear_score, status, created_at, updated_at,
-    roblox_username, rules_agreed, extra_info, roblox_experience, vote_ends_at, member_rating, guildless_ready
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    roblox_username, rules_agreed, extra_info, roblox_experience, vote_ends_at, member_rating, guildless_ready,
+    guild_penalty, guild_penalty_hours
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
 const stmtUpdateCode = db.prepare(`
@@ -346,6 +355,8 @@ function createAppeal({
   rulesAgreed = 1,
   memberRating = null,
   guildlessReady = false,
+  guildPenalty = false,
+  guildPenaltyHours = null,
 }) {
   const now = Date.now();
   const VOTE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 jam
@@ -372,6 +383,8 @@ function createAppeal({
     voteEndsAt,
     memberRating,
     guildlessReady ? 1 : 0,
+    guildPenalty ? 1 : 0,
+    guildPenalty ? guildPenaltyHours : null,
   );
 
   const appealId = Number(result.lastInsertRowid);
