@@ -21,8 +21,8 @@ async function run() {
   let sentMessageId = 0;
 
   config.ownerRoleId = 'test-owner-role';
-  config.staffRoleId = 'test-officer-role';
-  config.guildStaffRoleId = 'test-notification-role';
+  config.staffRoleId = 'test-notification-role';
+  config.guildStaffRoleId = '';
   config.guildStaffUserIds = [];
   config.guildAppealChannelId = 'test-staff-channel';
   config.appealLogChannelId = '';

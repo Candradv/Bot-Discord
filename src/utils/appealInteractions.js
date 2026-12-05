@@ -354,17 +354,31 @@ async function notifyReadyGuildStaff(interaction, appeal) {
   }
 
   const recipientIds = new Set([guild.ownerId, ...config.guildStaffUserIds].filter(Boolean));
-  if (config.guildStaffRoleId) {
+  const notificationRoleId = config.guildStaffRoleId || config.staffRoleId;
+  if (notificationRoleId) {
     try {
       const members = await guild.members.fetch();
+      let roleMemberCount = 0;
       for (const member of members.values()) {
-        if (member.roles.cache.has(config.guildStaffRoleId)) {
+        if (member.roles.cache.has(notificationRoleId)) {
           recipientIds.add(member.id);
+          roleMemberCount += 1;
         }
       }
+      if (roleMemberCount === 0) {
+        logger.warn(
+          `Tidak ada anggota dengan role ${notificationRoleId} saat memproses notifikasi ${appeal.appeal_code}.`
+        );
+      } else {
+        logger.info(
+          `Menemukan ${roleMemberCount} anggota role ${notificationRoleId} untuk notifikasi ${appeal.appeal_code}.`
+        );
+      }
     } catch (error) {
-      logger.warn(`Gagal mengambil anggota role ${config.guildStaffRoleId} untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
+      logger.warn(`Gagal mengambil anggota role ${notificationRoleId} untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
     }
+  } else {
+    logger.warn(`GUILD_STAFF_ROLE_ID/STAFF_ROLE_ID belum diatur untuk notifikasi ${appeal.appeal_code}.`);
   }
 
   if (recipientIds.size === 0) {
