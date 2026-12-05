@@ -374,13 +374,16 @@ async function sendGearScoreScreenshotDm(client, userId, appeal) {
   }
 }
 
-async function notifyReadyGuildStaff(interaction, appeal) {
+async function notifyGuildStatusStaff(interaction, appeal) {
   const guild = interaction.guild;
   if (!guild) {
-    logger.warn(`Tidak dapat mengirim notifikasi kesiapan guildless ${appeal.appeal_code}: guild tidak tersedia.`);
+    logger.warn(`Tidak dapat mengirim notifikasi status guild ${appeal.appeal_code}: guild tidak tersedia.`);
     return 0;
   }
 
+  const hasPenalty = Boolean(appeal.guild_penalty);
+  const isReady = Boolean(appeal.guildless_ready);
+  const penaltyHours = Number(appeal.guild_penalty_hours);
   const recipientIds = new Set([guild.ownerId, ...config.guildStaffUserIds].filter(Boolean));
   const notificationRoleId = config.guildStaffRoleId || config.staffRoleId;
   if (notificationRoleId) {
@@ -414,15 +417,33 @@ async function notifyReadyGuildStaff(interaction, appeal) {
     return 0;
   }
 
+  let title = '✅ Applicant Ready to Join';
+  let description = `**${appeal.appeal_code}** — <@${appeal.user_id}> has confirmed they have been guildless for at least 24 hours and are ready to join.\n\n` +
+    'If the application is approved, they can be invited immediately.';
+  let color = 0x2ecc71;
+
+  if (hasPenalty && isReady) {
+    title = '⚠️ Applicant Guild Status Update';
+    description = `**${appeal.appeal_code}** — <@${appeal.user_id}> is ready to join and reports a penalty for leaving the previous guild.\n\n` +
+      `**Penalty remaining:** ${penaltyHours} hour${penaltyHours === 1 ? '' : 's'}\n\n` +
+      'Please account for the remaining penalty before scheduling the invitation.';
+    color = 0xe67e22;
+  } else if (hasPenalty) {
+    title = '⚠️ Applicant Under Guild Penalty';
+    description = `**${appeal.appeal_code}** — <@${appeal.user_id}> reports a penalty for leaving the previous guild.\n\n` +
+      `**Time remaining:** ${penaltyHours} hour${penaltyHours === 1 ? '' : 's'}\n\n` +
+      'Please account for the remaining penalty before scheduling the invitation.';
+    color = 0xe67e22;
+  }
+
   const dmEmbed = new EmbedBuilder()
-    .setTitle('✅ Applicant Ready to Join')
+    .setTitle(title)
     .setDescription(
-      `**${appeal.appeal_code}** — <@${appeal.user_id}> has confirmed they have been guildless for at least 24 hours and are ready to join.\n\n` +
+      `${description}\n\n` +
       `**Roblox Username:** ${appeal.roblox_username || appeal.ign}\n` +
-      `**Gear Score:** ${Number(appeal.gear_score || 0).toLocaleString('en-US')} GS\n\n` +
-      'If the application is approved, they can be invited immediately.'
+      `**Gear Score:** ${Number(appeal.gear_score || 0).toLocaleString('en-US')} GS`
     )
-    .setColor(0x2ecc71)
+    .setColor(color)
     .setFooter({ text: `Guild: ${guild.name} • Appeal ID: ${appeal.appeal_code}` })
     .setTimestamp();
 
@@ -447,12 +468,12 @@ async function notifyReadyGuildStaff(interaction, appeal) {
       await user.send({ embeds: [dmEmbed] });
       delivered += 1;
     } catch (error) {
-      logger.warn(`Gagal DM notifikasi kesiapan ${appeal.appeal_code} ke ${userId}: ${error.message}`);
+      logger.warn(`Gagal DM notifikasi status guild ${appeal.appeal_code} ke ${userId}: ${error.message}`);
     }
   }
 
   if (delivered === 0) {
-    logger.warn(`DM notifikasi kesiapan ${appeal.appeal_code} gagal dikirim ke semua Owner/Officer.`);
+    logger.warn(`DM notifikasi status guild ${appeal.appeal_code} gagal dikirim ke semua Owner/Officer.`);
   }
 
   return delivered;
@@ -972,9 +993,15 @@ async function submitAppeal(interaction, formData) {
   });
 
   const gearScoreDmSent = await sendGearScoreScreenshotDm(interaction.client, interaction.user.id, appeal);
-  const staffNotifiedCount = guildlessReady
-    ? await notifyReadyGuildStaff(interaction, appeal)
+  const hasGuildStatusToNotify = guildlessReady || guildPenalty;
+  const staffNotifiedCount = hasGuildStatusToNotify
+    ? await notifyGuildStatusStaff(interaction, appeal)
     : 0;
+  const staffNotificationText = guildPenalty && guildlessReady
+    ? '✅ Staff have been notified that you are ready to join and have a guild penalty.'
+    : guildPenalty
+      ? '✅ Staff have been notified about your remaining guild penalty.'
+      : '✅ Staff have been notified that you are ready to join.';
 
   const userConfirmEmbed = new EmbedBuilder()
     .setTitle('✅ Appeal Submitted Successfully')
@@ -985,10 +1012,10 @@ async function submitAppeal(interaction, formData) {
       (gearScoreDmSent
         ? '📸 Reply to the bot DM with a clear Gear Score screenshot.'
         : '📸 The DM could not be sent. Contact staff and provide a clear Gear Score screenshot.') +
-      (guildlessReady
+      (hasGuildStatusToNotify
         ? staffNotifiedCount > 0
-          ? '\n\n✅ Staff have been notified that you are ready to join.'
-          : '\n\n⚠️ Your readiness was recorded, but staff could not be notified by DM. Please contact them directly.'
+          ? `\n\n${staffNotificationText}`
+          : '\n\n⚠️ Your guild status was recorded, but staff could not be notified by DM. Please contact them directly.'
         : '')
     )
     .setColor(0x2ecc71)
@@ -1473,6 +1500,7 @@ module.exports = {
   isStaff,
   sendApplicantDm,
   sendGearScoreScreenshotDm,
-  notifyReadyGuildStaff,
+  notifyGuildStatusStaff,
+  notifyReadyGuildStaff: notifyGuildStatusStaff,
   sendWarningDm,
 };

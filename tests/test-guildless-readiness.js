@@ -16,8 +16,10 @@ async function run() {
     `1${Date.now()}002`,
     `1${Date.now()}003`,
     `1${Date.now()}004`,
+    `1${Date.now()}005`,
   ];
   const sentStaffDms = [];
+  const sentStaffDmDescriptions = [];
   const sentApplicantDms = new Set();
   let submittedAppealEmbed;
   let sentMessageId = 0;
@@ -29,10 +31,14 @@ async function run() {
   config.guildAppealChannelId = 'test-staff-channel';
   config.appealLogChannelId = '';
 
+  const sendStaffDm = async (payload) => {
+    sentStaffDms.push(payload.embeds[0].data.title);
+    sentStaffDmDescriptions.push(payload.embeds[0].data.description);
+  };
   const staffUsers = new Map([
-    ['test-owner-user', async (payload) => sentStaffDms.push(`owner:${payload.embeds[0].data.title}`)],
-    ['test-officer-user', async (payload) => sentStaffDms.push(`officer:${payload.embeds[0].data.title}`)],
-    ['test-role-owner-user', async (payload) => sentStaffDms.push(`role-owner:${payload.embeds[0].data.title}`)],
+    ['test-owner-user', sendStaffDm],
+    ['test-officer-user', sendStaffDm],
+    ['test-role-owner-user', sendStaffDm],
   ]);
   const roleMembers = new Map([
     ['test-officer-user', {
@@ -94,9 +100,9 @@ async function run() {
     };
   }
 
-  async function openPenaltyHoursForm(userId) {
+  async function openPenaltyHoursForm(userId, ready = false) {
     let prompt;
-    const initialInteraction = makeInteraction(userId, false, true);
+    const initialInteraction = makeInteraction(userId, ready, true);
     initialInteraction.editReply = async (payload) => {
       prompt = payload;
     };
@@ -129,6 +135,7 @@ async function run() {
       modal.components.length !== 5 ||
       !readinessLabel ||
       readinessLabel.component.required !== false ||
+      readinessLabel.component.max_values !== 2 ||
       !statusOptions.includes('ready') ||
       !statusOptions.includes('penalty') ||
       !modal.components.some((component) =>
@@ -178,13 +185,34 @@ async function run() {
       penaltyAppeal?.guild_penalty !== 1 ||
       penaltyAppeal?.guild_penalty_hours !== 12 ||
       penaltyAppeal?.roblox_experience !== 'Level 85, active daily, plays every day.' ||
-      !penaltyStatus?.value.includes('12 hours remaining')
+      !penaltyStatus?.value.includes('12 hours remaining') ||
+      sentStaffDms.length !== 6 ||
+      !sentStaffDms.slice(3).every((title) => title.includes('Applicant Under Guild Penalty')) ||
+      !sentStaffDmDescriptions.slice(3).every((description) => description.includes('12 hours'))
     ) {
-      throw new Error('Selected guild penalty and remaining hours were not stored and shown to staff');
+      throw new Error('Penalty status and remaining hours were not stored, shown, and sent to Owner/Officer DMs');
+    }
+
+    const combinedStatusFlow = await openPenaltyHoursForm(applicantIds[3], true);
+    combinedStatusFlow.interaction.customId = combinedStatusFlow.modal.custom_id;
+    combinedStatusFlow.interaction.fields = {
+      getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? '5' : '',
+    };
+    await appealInteractions.handleAppealModal(combinedStatusFlow.interaction);
+    const combinedStatusAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
+    if (
+      combinedStatusAppeal?.guildless_ready !== 1 ||
+      combinedStatusAppeal?.guild_penalty !== 1 ||
+      combinedStatusAppeal?.guild_penalty_hours !== 5 ||
+      sentStaffDms.length !== 9 ||
+      !sentStaffDms.slice(6).every((title) => title.includes('Applicant Guild Status Update')) ||
+      !sentStaffDmDescriptions.slice(6).every((description) => description.includes('5 hours'))
+    ) {
+      throw new Error('Both guild status checkboxes could not be selected and notified together');
     }
 
     let invalidPenaltyReply = '';
-    const invalidPenaltyFlow = await openPenaltyHoursForm(applicantIds[3]);
+    const invalidPenaltyFlow = await openPenaltyHoursForm(applicantIds[4]);
     invalidPenaltyFlow.interaction.customId = invalidPenaltyFlow.modal.custom_id;
     invalidPenaltyFlow.interaction.fields = {
       getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? 'unknown' : '',
@@ -194,7 +222,7 @@ async function run() {
       invalidPenaltyReply = payload.content;
     };
     await appealInteractions.handleAppealModal(invalidPenaltyInteraction);
-    const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
+    const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[4]);
     if (!invalidPenaltyReply.includes('whole number of hours') || invalidPenaltyAppeal) {
       throw new Error('A non-numeric remaining penalty time was accepted');
     }
