@@ -787,7 +787,6 @@ async function handleAppealModal(interaction) {
         gearScore,
         reason: alasan,
         extraInfo: '-',
-        robloxExperience,
         rulesAgreed: 1,
         memberRating,
         guildlessReady,
@@ -854,8 +853,7 @@ async function handleAppealModal(interaction) {
         { name: '👤 Applicant', value: `<@${appeal.user_id}> (${appeal.user_tag})`, inline: true },
         { name: '🎮 Roblox Username', value: robloxUsername, inline: true },
         { name: '⚔️ Gear Score', value: `${gearScore.toLocaleString('en-US')} GS`, inline: true },
-        { name: '🕹️ The Forge Play Schedule', value: robloxExperience, inline: true },
-        { name: '📝 Reason for Joining', value: alasan.slice(0, 500), inline: false },
+        { name: '📝 Application Details', value: alasan.slice(0, 500), inline: false },
       ],
     });
 

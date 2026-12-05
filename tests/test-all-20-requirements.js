@@ -525,7 +525,7 @@ async function run20MandatoryTests() {
         appeal_input_roblox_username: 'CooldownPlayer',
         appeal_input_gear_score: '7000',
         appeal_input_alasan: 'I would like to apply again.',
-        appeal_input_roblox_experience: '12 hours daily, every other day',
+        appeal_input_guild_penalty_hours: '',
       })[field] || '',
     },
     deferReply: async () => {},
@@ -561,7 +561,7 @@ async function run20MandatoryTests() {
         appeal_input_roblox_username: 'ReadyPlayer',
         appeal_input_gear_score: '7000',
         appeal_input_alasan: 'I would like to apply again.',
-        appeal_input_roblox_experience: '12 hours daily, every other day',
+        appeal_input_guild_penalty_hours: '',
       })[field] || '',
     },
     deferReply: async () => {},
@@ -626,7 +626,7 @@ async function run20MandatoryTests() {
         if (field === 'appeal_input_roblox_username') return 'RetryApplicant';
         if (field === 'appeal_input_gear_score') return '7000';
         if (field === 'appeal_input_alasan') return 'Owner cooldown test';
-        if (field === 'appeal_input_roblox_experience') return '4 hours daily, 5 days per week';
+        if (field === 'appeal_input_guild_penalty_hours') return '';
         return '';
       },
     },
