@@ -134,7 +134,7 @@ function buildStaffEmbed(appeal, voteCounts = null) {
       inline: true,
     },
     {
-      name: '📝 Reason for Joining',
+      name: '📝 Application Details',
       value: (appeal.reason || '-').slice(0, 1024),
       inline: false,
     },
@@ -489,18 +489,18 @@ function createSimplifiedAppealModal() {
   const alasanInput = new TextInputBuilder()
     .setCustomId('appeal_input_alasan')
     .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Tell us why you want to join; you may also include your level and activity')
+    .setPlaceholder('Tell us why you want to join, including your level, activity, and play schedule')
     .setMinLength(10)
     .setMaxLength(500)
     .setRequired(true);
 
-  const robloxExperienceInput = new TextInputBuilder()
-    .setCustomId('appeal_input_roblox_experience')
-    .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Include your level, activity, and how often/how long you play')
-    .setMinLength(2)
-    .setMaxLength(200)
-    .setRequired(true);
+  const guildPenaltyHoursInput = new TextInputBuilder()
+    .setCustomId('appeal_input_guild_penalty_hours')
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder('Enter remaining hours (e.g. 12)')
+    .setMinLength(1)
+    .setMaxLength(9)
+    .setRequired(false);
 
   const guildlessReadyInput = new CheckboxGroupBuilder()
     .setCustomId('appeal_input_guildless_ready')
@@ -526,12 +526,12 @@ function createSimplifiedAppealModal() {
       .setLabel('Gear Score')
       .setTextInputComponent(gearScoreInput),
     new LabelBuilder()
-      .setLabel('Reason for Joining')
+      .setLabel('Reason / level / activity / play schedule')
       .setTextInputComponent(alasanInput),
     new LabelBuilder()
-      .setLabel('Level / activity and play schedule')
-      .setDescription('If penalty is checked, start with `Penalty: 12 hours;`.')
-      .setTextInputComponent(robloxExperienceInput),
+      .setLabel('Remaining guild penalty (hours)')
+      .setDescription('Only fill this in if you check the active penalty option.')
+      .setTextInputComponent(guildPenaltyHoursInput),
     new LabelBuilder()
       .setLabel('Guild status')
       .setDescription('Check readiness after 24 hours guildless and/or an active penalty.')
@@ -694,7 +694,7 @@ async function handleAppealModal(interaction) {
     const robloxUsername = interaction.fields.getTextInputValue('appeal_input_roblox_username').trim();
     const gearScoreInput = interaction.fields.getTextInputValue('appeal_input_gear_score').trim();
     const alasan = (interaction.fields.getTextInputValue('appeal_input_alasan') || '').trim().slice(0, 500);
-    let robloxExperience = interaction.fields.getTextInputValue('appeal_input_roblox_experience').trim().slice(0, 200);
+    const guildPenaltyHoursInput = (interaction.fields.getTextInputValue('appeal_input_guild_penalty_hours') || '').trim();
     const guildStatusSelections = typeof interaction.fields.getCheckboxGroup === 'function'
       ? interaction.fields.getCheckboxGroup('appeal_input_guildless_ready')
       : [];
@@ -703,16 +703,16 @@ async function handleAppealModal(interaction) {
     let guildPenaltyHours = null;
 
     if (guildPenalty) {
-      const penaltyMatch = robloxExperience.match(/^Penalty:\s*(\d+)\s+hours?;\s*(.*)$/i);
-      const parsedHours = penaltyMatch ? Number(penaltyMatch[1]) : NaN;
+      const parsedHours = /^\d{1,9}$/.test(guildPenaltyHoursInput)
+        ? Number(guildPenaltyHoursInput)
+        : NaN;
       if (!Number.isSafeInteger(parsedHours) || parsedHours < 1) {
         return interaction.editReply({
-          content: '❌ Since you selected the guild penalty checkbox, start the next field with the remaining time in this format: `Penalty: 12 hours;`.',
+          content: '❌ Since you selected the guild penalty checkbox, enter the remaining penalty as a whole number of hours.',
         });
       }
 
       guildPenaltyHours = parsedHours;
-      robloxExperience = penaltyMatch[2].trim();
     }
 
     if (!/^\d{1,9}$/.test(gearScoreInput) || !Number.isSafeInteger(Number(gearScoreInput))) {

@@ -73,10 +73,10 @@ async function run() {
     const textInputs = {
       appeal_input_roblox_username: 'ReadyPlayer',
       appeal_input_gear_score: '16500',
-      appeal_input_alasan: 'I would like to join the guild.',
-      appeal_input_roblox_experience: penalty && remainingHours !== null
-        ? `Penalty: ${remainingHours} hours; Level 85, active daily, plays every day.`
-        : 'Level 85, active daily, plays every day.',
+      appeal_input_alasan: 'I would like to join the guild. Level 85, active daily, plays every day.',
+      appeal_input_guild_penalty_hours: penalty && remainingHours !== null
+        ? String(remainingHours)
+        : '',
     };
 
     return {
@@ -106,7 +106,9 @@ async function run() {
       !readinessLabel ||
       readinessLabel.component.required !== false ||
       !statusOptions.includes('ready') ||
-      !statusOptions.includes('penalty')
+      !statusOptions.includes('penalty') ||
+      !modal.components.some((component) =>
+        component.component.custom_id === 'appeal_input_guild_penalty_hours')
     ) {
       throw new Error('Guildless readiness checkbox is missing or the modal is invalid');
     }
@@ -140,7 +142,7 @@ async function run() {
     if (
       penaltyAppeal?.guild_penalty !== 1 ||
       penaltyAppeal?.guild_penalty_hours !== 12 ||
-      penaltyAppeal?.roblox_experience !== 'Level 85, active daily, plays every day.' ||
+      !penaltyAppeal?.reason.includes('plays every day') ||
       !penaltyStatus?.value.includes('12 hours remaining')
     ) {
       throw new Error('Selected guild penalty and remaining hours were not stored and shown to staff');
@@ -153,7 +155,7 @@ async function run() {
     };
     await appealInteractions.handleAppealModal(invalidPenaltyInteraction);
     const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
-    if (!invalidPenaltyReply.includes('remaining time') || invalidPenaltyAppeal) {
+    if (!invalidPenaltyReply.includes('whole number of hours') || invalidPenaltyAppeal) {
       throw new Error('A selected guild penalty without remaining hours was accepted');
     }
 
