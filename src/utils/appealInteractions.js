@@ -4,6 +4,8 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
+  CheckboxGroupBuilder,
+  LabelBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -120,6 +122,13 @@ function buildStaffEmbed(appeal, voteCounts = null) {
       inline: true,
     },
     {
+      name: '🚪 Guild Status',
+      value: appeal.guildless_ready
+        ? '✅ Guildless for 24 hours and ready to join'
+        : '⏳ 24-hour guildless status not confirmed',
+      inline: true,
+    },
+    {
       name: '📝 Reason for Joining',
       value: (appeal.reason || '-').slice(0, 1024),
       inline: false,
@@ -138,7 +147,7 @@ function buildStaffEmbed(appeal, voteCounts = null) {
 
   if (appeal.roblox_experience) {
     fields.push({
-      name: '🕹️ The Forge Play Schedule',
+      name: '🕹️ Level / Activity / The Forge Play Schedule',
       value: appeal.roblox_experience.slice(0, 1024),
       inline: false,
     });
@@ -337,6 +346,76 @@ async function sendGearScoreScreenshotDm(client, userId, appeal) {
   }
 }
 
+async function notifyReadyGuildStaff(interaction, appeal) {
+  const guild = interaction.guild;
+  if (!guild) {
+    logger.warn(`Tidak dapat mengirim notifikasi kesiapan guildless ${appeal.appeal_code}: guild tidak tersedia.`);
+    return 0;
+  }
+
+  const recipients = new Map();
+  try {
+    const owner = await guild.fetchOwner();
+    recipients.set(owner.id, owner.user);
+  } catch (error) {
+    logger.warn(`Gagal mengambil Owner guild untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
+  }
+
+  const roleIds = [...new Set([config.ownerRoleId, config.staffRoleId].filter(Boolean))];
+  if (roleIds.length > 0) {
+    try {
+      const members = await guild.members.fetch();
+      for (const member of members.values()) {
+        if (roleIds.some((roleId) => member.roles.cache.has(roleId))) {
+          recipients.set(member.id, member.user);
+        }
+      }
+    } catch (error) {
+      logger.warn(`Gagal mengambil anggota role Owner/Officer untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
+    }
+  }
+
+  if (recipients.size === 0) {
+    logger.warn(`Tidak ada penerima Owner/Officer untuk notifikasi ${appeal.appeal_code}.`);
+    return 0;
+  }
+
+  const dmEmbed = new EmbedBuilder()
+    .setTitle('✅ Applicant Ready to Join')
+    .setDescription(
+      `**${appeal.appeal_code}** — <@${appeal.user_id}> has confirmed they have been guildless for at least 24 hours and are ready to join.\n\n` +
+      `**Roblox Username:** ${appeal.roblox_username || appeal.ign}\n` +
+      `**Gear Score:** ${Number(appeal.gear_score || 0).toLocaleString('en-US')} GS\n\n` +
+      'If the application is approved, they can be invited immediately.'
+    )
+    .setColor(0x2ecc71)
+    .setFooter({ text: `Guild: ${guild.name} • Appeal ID: ${appeal.appeal_code}` })
+    .setTimestamp();
+
+  if (appeal.channel_id && appeal.message_id) {
+    dmEmbed.addFields({
+      name: '📋 Review Application',
+      value: `[Open appeal](https://discord.com/channels/${guild.id}/${appeal.channel_id}/${appeal.message_id})`,
+    });
+  }
+
+  let delivered = 0;
+  for (const [userId, user] of recipients) {
+    try {
+      await user.send({ embeds: [dmEmbed] });
+      delivered += 1;
+    } catch (error) {
+      logger.warn(`Gagal DM notifikasi kesiapan ${appeal.appeal_code} ke ${userId}: ${error.message}`);
+    }
+  }
+
+  if (delivered === 0) {
+    logger.warn(`DM notifikasi kesiapan ${appeal.appeal_code} gagal dikirim ke semua Owner/Officer.`);
+  }
+
+  return delivered;
+}
+
 /**
  * Mengirim Warning resmi via DM ke pemohon
  */
@@ -394,34 +473,47 @@ function createSimplifiedAppealModal() {
     .setCustomId('appeal_input_alasan')
     .setLabel('Reason for Joining')
     .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Tell us why you want to join this guild...')
+    .setPlaceholder('Tell us why you want to join; you may also include your level and activity')
     .setMinLength(10)
     .setMaxLength(500)
     .setRequired(true);
 
-  const infoTambahanInput = new TextInputBuilder()
-    .setCustomId('appeal_input_info_tambahan')
-    .setLabel('Additional Information: Level / Activity')
-    .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('For example: Level 85, active every day...')
-    .setMaxLength(300)
-    .setRequired(false);
-
   const robloxExperienceInput = new TextInputBuilder()
     .setCustomId('appeal_input_roblox_experience')
-    .setLabel('How often and how long do you play The Forge?')
+    .setLabel('Level / activity and The Forge play schedule')
     .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Example: 12 hours daily, 2 days per week, or every other day')
+    .setPlaceholder('Include your level, activity, and how often/how long you play')
     .setMinLength(2)
     .setMaxLength(200)
     .setRequired(true);
 
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(robloxInput),
-    new ActionRowBuilder().addComponents(gearScoreInput),
-    new ActionRowBuilder().addComponents(alasanInput),
-    new ActionRowBuilder().addComponents(infoTambahanInput),
-    new ActionRowBuilder().addComponents(robloxExperienceInput),
+  const guildlessReadyInput = new CheckboxGroupBuilder()
+    .setCustomId('appeal_input_guildless_ready')
+    .setRequired(false)
+    .setMinValues(0)
+    .setMaxValues(1)
+    .setOptions({
+      label: 'Yes, I have been guildless for 24 hours and am ready to join',
+      value: 'ready',
+    });
+
+  modal.addLabelComponents(
+    new LabelBuilder()
+      .setLabel('Roblox Username')
+      .setTextInputComponent(robloxInput),
+    new LabelBuilder()
+      .setLabel('Gear Score')
+      .setTextInputComponent(gearScoreInput),
+    new LabelBuilder()
+      .setLabel('Reason for Joining')
+      .setTextInputComponent(alasanInput),
+    new LabelBuilder()
+      .setLabel('Level / activity and play schedule')
+      .setTextInputComponent(robloxExperienceInput),
+    new LabelBuilder()
+      .setLabel('Guild status')
+      .setDescription('Check this if you can be invited immediately after approval.')
+      .setCheckboxGroupComponent(guildlessReadyInput),
   );
 
   return modal;
@@ -451,6 +543,25 @@ async function handleAppealButton(interaction) {
 
     return interaction.reply({
       embeds: [scheduleEmbed],
+      ephemeral: true,
+    });
+  }
+
+  if (customId === 'appeal_btn_officer') {
+    const officerEmbed = new EmbedBuilder()
+      .setTitle('🛡️ Persyaratan Menjadi Officer')
+      .setDescription(
+        'Ingin bergabung sebagai Officer? Berikut persyaratannya:\n\n' +
+        '• Memiliki Gear Score (GS) minimal **30.000**.\n' +
+        '• Aktif online setiap hari, kecuali jika ada kendala. Mohon komunikasikan kendala tersebut.\n' +
+        '• Mampu berbahasa Indonesia dengan baik.\n' +
+        '• Mudah diatur dan bersedia mengikuti arahan.\n' +
+        '• Memiliki komunikasi yang baik.'
+      )
+      .setColor(0x3498db);
+
+    return interaction.reply({
+      embeds: [officerEmbed],
       ephemeral: true,
     });
   }
@@ -561,8 +672,10 @@ async function handleAppealModal(interaction) {
     const robloxUsername = interaction.fields.getTextInputValue('appeal_input_roblox_username').trim();
     const gearScoreInput = interaction.fields.getTextInputValue('appeal_input_gear_score').trim();
     const alasan = (interaction.fields.getTextInputValue('appeal_input_alasan') || '').trim().slice(0, 500);
-    const infoTambahan = (interaction.fields.getTextInputValue('appeal_input_info_tambahan') || '').trim().slice(0, 300) || '-';
     const robloxExperience = interaction.fields.getTextInputValue('appeal_input_roblox_experience').trim().slice(0, 200);
+    const guildlessReady =
+      typeof interaction.fields.getCheckboxGroup === 'function' &&
+      interaction.fields.getCheckboxGroup('appeal_input_guildless_ready').includes('ready');
 
     if (!/^\d{1,9}$/.test(gearScoreInput) || !Number.isSafeInteger(Number(gearScoreInput))) {
       return interaction.editReply({
@@ -635,10 +748,11 @@ async function handleAppealModal(interaction) {
         robloxUsername,
         gearScore,
         reason: alasan,
-        extraInfo: infoTambahan,
+        extraInfo: '-',
         robloxExperience,
         rulesAgreed: 1,
         memberRating,
+        guildlessReady,
       });
     } catch (dbError) {
       logger.error('Gagal menyimpan appeal ke database SQLite:', dbError);
@@ -706,6 +820,9 @@ async function handleAppealModal(interaction) {
     });
 
     const gearScoreDmSent = await sendGearScoreScreenshotDm(interaction.client, interaction.user.id, appeal);
+    const staffNotifiedCount = guildlessReady
+      ? await notifyReadyGuildStaff(interaction, appeal)
+      : 0;
 
     const userConfirmEmbed = new EmbedBuilder()
       .setTitle('✅ Appeal Submitted Successfully')
@@ -715,7 +832,12 @@ async function handleAppealModal(interaction) {
         'Your appeal is under community review.\n\n' +
         (gearScoreDmSent
           ? '📸 Reply to the bot DM with a clear Gear Score screenshot.'
-          : '📸 The DM could not be sent. Contact staff and provide a clear Gear Score screenshot.')
+          : '📸 The DM could not be sent. Contact staff and provide a clear Gear Score screenshot.') +
+        (guildlessReady
+          ? staffNotifiedCount > 0
+            ? '\n\n✅ Staff have been notified that you are ready to join.'
+            : '\n\n⚠️ Your readiness was recorded, but staff could not be notified by DM. Please contact them directly.'
+          : '')
       )
       .setColor(0x2ecc71)
       .setFooter({ text: `Appeal ID: ${appeal.appeal_code}` })
@@ -1200,5 +1322,6 @@ module.exports = {
   isStaff,
   sendApplicantDm,
   sendGearScoreScreenshotDm,
+  notifyReadyGuildStaff,
   sendWarningDm,
 };

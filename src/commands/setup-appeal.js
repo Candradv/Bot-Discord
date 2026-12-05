@@ -117,6 +117,11 @@ module.exports = {
         .setLabel('Raid Schedule')
         .setStyle(ButtonStyle.Secondary)
         .setEmoji('⏰'),
+      new ButtonBuilder()
+        .setCustomId('appeal_btn_officer')
+        .setLabel('Jadi Officer')
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji('🛡️'),
     );
 
     try {

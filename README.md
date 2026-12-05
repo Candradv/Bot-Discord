@@ -54,6 +54,7 @@ Untuk menjalankan secara lokal, buat file `.env` dari `.env.example`, isi variab
 ## Discord setup
 
 - Tambahkan bot ke server dengan scope `bot` dan `applications.commands`.
+- Aktifkan **Server Members Intent** (privileged intent) di Discord Developer Portal agar bot dapat mengirim DM kesiapan kepada Owner/Officer yang memiliki role terkonfigurasi.
 - Atur role/channel ID di environment variables.
 - Gunakan `/setup-appeal` untuk mengirim panel pengajuan ke channel panel yang dikonfigurasi.
 - Jalankan `npm run deploy` setelah menambah atau mengubah slash commands.

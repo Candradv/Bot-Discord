@@ -30,6 +30,7 @@ db.exec(`
     gear_score INTEGER DEFAULT NULL,
     status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
     permanent_block INTEGER NOT NULL DEFAULT 0,
+    guildless_ready INTEGER NOT NULL DEFAULT 0,
     channel_id TEXT DEFAULT NULL,
     message_id TEXT DEFAULT NULL,
     created_at INTEGER NOT NULL,
@@ -124,6 +125,9 @@ if (!colNames.has('gear_score')) {
 if (!colNames.has('permanent_block')) {
   db.exec('ALTER TABLE appeals ADD COLUMN permanent_block INTEGER NOT NULL DEFAULT 0;');
 }
+if (!colNames.has('guildless_ready')) {
+  db.exec('ALTER TABLE appeals ADD COLUMN guildless_ready INTEGER NOT NULL DEFAULT 0;');
+}
 
 db.exec(`
   INSERT INTO appeal_user_blocks (user_id, reason, blocked_by, blocked_at)
@@ -180,8 +184,8 @@ const stmtInsertAppeal = db.prepare(`
   INSERT INTO appeals (
     appeal_code, user_id, user_tag, ign, age_timezone, 
     reason, experience, screenshot_url, gear_score, status, created_at, updated_at,
-    roblox_username, rules_agreed, extra_info, roblox_experience, vote_ends_at, member_rating
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?)
+    roblox_username, rules_agreed, extra_info, roblox_experience, vote_ends_at, member_rating, guildless_ready
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
 const stmtUpdateCode = db.prepare(`
@@ -341,6 +345,7 @@ function createAppeal({
   gearScore = null,
   rulesAgreed = 1,
   memberRating = null,
+  guildlessReady = false,
 }) {
   const now = Date.now();
   const VOTE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 jam
@@ -366,6 +371,7 @@ function createAppeal({
     robloxExperience,
     voteEndsAt,
     memberRating,
+    guildlessReady ? 1 : 0,
   );
 
   const appealId = Number(result.lastInsertRowid);

@@ -1,0 +1,138 @@
+const db = require('../src/database/db');
+const appealInteractions = require('../src/utils/appealInteractions');
+const { config } = require('../src/config');
+
+async function run() {
+  const previousConfig = {
+    ownerRoleId: config.ownerRoleId,
+    staffRoleId: config.staffRoleId,
+    guildAppealChannelId: config.guildAppealChannelId,
+    appealLogChannelId: config.appealLogChannelId,
+  };
+  const applicantIds = [
+    `1${Date.now()}001`,
+    `1${Date.now()}002`,
+  ];
+  const sentStaffDms = [];
+  const sentApplicantDms = new Set();
+  let submittedAppealEmbed;
+  let sentMessageId = 0;
+
+  config.ownerRoleId = 'test-owner-role';
+  config.staffRoleId = 'test-officer-role';
+  config.guildAppealChannelId = 'test-staff-channel';
+  config.appealLogChannelId = '';
+
+  const owner = {
+    id: 'test-owner-user',
+    user: {
+      id: 'test-owner-user',
+      send: async (payload) => sentStaffDms.push(`owner:${payload.embeds[0].data.title}`),
+    },
+  };
+  const roleMembers = new Map([
+    ['test-officer-user', {
+      id: 'test-officer-user',
+      roles: { cache: new Map([['test-officer-role', {}]]) },
+      user: {
+        id: 'test-officer-user',
+        send: async (payload) => sentStaffDms.push(`officer:${payload.embeds[0].data.title}`),
+      },
+    }],
+    ['test-role-owner-user', {
+      id: 'test-role-owner-user',
+      roles: { cache: new Map([['test-owner-role', {}]]) },
+      user: {
+        id: 'test-role-owner-user',
+        send: async (payload) => sentStaffDms.push(`role-owner:${payload.embeds[0].data.title}`),
+      },
+    }],
+  ]);
+  const guild = {
+    id: 'test-guild-id',
+    name: 'Test Guild',
+    fetchOwner: async () => owner,
+    members: { fetch: async () => roleMembers },
+  };
+  const staffChannel = {
+    id: config.guildAppealChannelId,
+    isTextBased: () => true,
+    send: async (payload) => {
+      submittedAppealEmbed = payload.embeds[0];
+      sentMessageId += 1;
+      return { id: `test-staff-message-${sentMessageId}` };
+    },
+  };
+  const client = {
+    channels: { fetch: async () => staffChannel },
+    users: {
+      fetch: async (userId) => ({
+        id: userId,
+        send: async () => sentApplicantDms.add(userId),
+      }),
+    },
+  };
+
+  function makeInteraction(userId, ready) {
+    const textInputs = {
+      appeal_input_roblox_username: 'ReadyPlayer',
+      appeal_input_gear_score: '16500',
+      appeal_input_alasan: 'I would like to join the guild.',
+      appeal_input_roblox_experience: 'Level 85, active daily, plays every day.',
+    };
+
+    return {
+      customId: 'appeal_modal_form',
+      user: { id: userId, username: 'ReadyPlayer', tag: 'ReadyPlayer#0001' },
+      guild,
+      client,
+      fields: {
+        getTextInputValue: (field) => textInputs[field],
+        getCheckboxGroup: () => ready ? ['ready'] : [],
+      },
+      deferReply: async () => {},
+      editReply: async () => {},
+    };
+  }
+
+  try {
+    const modal = appealInteractions.createSimplifiedAppealModal().toJSON();
+    const readinessLabel = modal.components.find((component) =>
+      component.component.custom_id === 'appeal_input_guildless_ready');
+    if (modal.components.length !== 5 || !readinessLabel || readinessLabel.component.required !== false) {
+      throw new Error('Guildless readiness checkbox is missing or the modal is invalid');
+    }
+
+    await appealInteractions.handleAppealModal(makeInteraction(applicantIds[0], true));
+    const readyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[0]);
+    const guildStatus = submittedAppealEmbed.data.fields.find((field) => field.name === '🚪 Guild Status');
+
+    if (readyAppeal?.guildless_ready !== 1 || !guildStatus?.value.includes('ready to join')) {
+      throw new Error('Checked readiness was not stored and shown to staff');
+    }
+    if (sentStaffDms.length !== 3 || !sentStaffDms.every((dm) => dm.includes('Applicant Ready to Join'))) {
+      throw new Error('The server Owner and configured Owner/Officer roles were not DM notified');
+    }
+    if (!sentApplicantDms.has(applicantIds[0])) {
+      throw new Error('Applicant confirmation DM was not sent');
+    }
+
+    await appealInteractions.handleAppealModal(makeInteraction(applicantIds[1], false));
+    const notReadyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[1]);
+    if (notReadyAppeal?.guildless_ready !== 0 || sentStaffDms.length !== 3) {
+      throw new Error('Unchecked readiness should not notify Owner/Officer');
+    }
+
+    console.log('Guildless readiness checkbox, staff embed, and Owner/Officer DMs passed.');
+  } finally {
+    for (const userId of applicantIds) {
+      db.db.prepare('DELETE FROM appeals WHERE user_id = ?').run(userId);
+    }
+    Object.assign(config, previousConfig);
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

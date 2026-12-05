@@ -132,13 +132,15 @@ async function run20MandatoryTests() {
       formModal = modal.toJSON();
     },
   });
-  const formInputIds = formModal.components.map((row) => row.components[0].custom_id);
+  const formInputIds = formModal.components.map((component) => component.component.custom_id);
   if (
     !formInputIds.includes('appeal_input_gear_score') ||
     !formInputIds.includes('appeal_input_roblox_experience') ||
+    !formInputIds.includes('appeal_input_guildless_ready') ||
+    formModal.components.length > 5 ||
     formInputIds.some((id) => id.includes('screenshot'))
   ) {
-    throw new Error('Appeal form is missing Gear Score or Roblox / The Forge playtime');
+    throw new Error('Appeal form is missing required fields or exceeds the Discord modal component limit');
   }
 
   // ----------------------------------------------------
