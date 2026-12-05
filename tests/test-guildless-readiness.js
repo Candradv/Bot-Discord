@@ -6,6 +6,7 @@ async function run() {
   const previousConfig = {
     ownerRoleId: config.ownerRoleId,
     staffRoleId: config.staffRoleId,
+    guildStaffUserIds: config.guildStaffUserIds,
     guildAppealChannelId: config.guildAppealChannelId,
     appealLogChannelId: config.appealLogChannelId,
   };
@@ -20,39 +21,19 @@ async function run() {
 
   config.ownerRoleId = 'test-owner-role';
   config.staffRoleId = 'test-officer-role';
+  config.guildStaffUserIds = ['test-officer-user', 'test-role-owner-user'];
   config.guildAppealChannelId = 'test-staff-channel';
   config.appealLogChannelId = '';
 
-  const owner = {
-    id: 'test-owner-user',
-    user: {
-      id: 'test-owner-user',
-      send: async (payload) => sentStaffDms.push(`owner:${payload.embeds[0].data.title}`),
-    },
-  };
-  const roleMembers = new Map([
-    ['test-officer-user', {
-      id: 'test-officer-user',
-      roles: { cache: new Map([['test-officer-role', {}]]) },
-      user: {
-        id: 'test-officer-user',
-        send: async (payload) => sentStaffDms.push(`officer:${payload.embeds[0].data.title}`),
-      },
-    }],
-    ['test-role-owner-user', {
-      id: 'test-role-owner-user',
-      roles: { cache: new Map([['test-owner-role', {}]]) },
-      user: {
-        id: 'test-role-owner-user',
-        send: async (payload) => sentStaffDms.push(`role-owner:${payload.embeds[0].data.title}`),
-      },
-    }],
+  const staffUsers = new Map([
+    ['test-owner-user', async (payload) => sentStaffDms.push(`owner:${payload.embeds[0].data.title}`)],
+    ['test-officer-user', async (payload) => sentStaffDms.push(`officer:${payload.embeds[0].data.title}`)],
+    ['test-role-owner-user', async (payload) => sentStaffDms.push(`role-owner:${payload.embeds[0].data.title}`)],
   ]);
   const guild = {
     id: 'test-guild-id',
     name: 'Test Guild',
-    fetchOwner: async () => owner,
-    members: { fetch: async () => roleMembers },
+    ownerId: 'test-owner-user',
   };
   const staffChannel = {
     id: config.guildAppealChannelId,
@@ -68,7 +49,7 @@ async function run() {
     users: {
       fetch: async (userId) => ({
         id: userId,
-        send: async () => sentApplicantDms.add(userId),
+        send: staffUsers.get(userId) || (async () => sentApplicantDms.add(userId)),
       }),
     },
   };
@@ -111,7 +92,7 @@ async function run() {
       throw new Error('Checked readiness was not stored and shown to staff');
     }
     if (sentStaffDms.length !== 3 || !sentStaffDms.every((dm) => dm.includes('Applicant Ready to Join'))) {
-      throw new Error('The server Owner and configured Owner/Officer roles were not DM notified');
+      throw new Error('The server Owner and configured Officer user IDs were not DM notified');
     }
     if (!sentApplicantDms.has(applicantIds[0])) {
       throw new Error('Applicant confirmation DM was not sent');

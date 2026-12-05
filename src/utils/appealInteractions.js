@@ -353,30 +353,9 @@ async function notifyReadyGuildStaff(interaction, appeal) {
     return 0;
   }
 
-  const recipients = new Map();
-  try {
-    const owner = await guild.fetchOwner();
-    recipients.set(owner.id, owner.user);
-  } catch (error) {
-    logger.warn(`Gagal mengambil Owner guild untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
-  }
-
-  const roleIds = [...new Set([config.ownerRoleId, config.staffRoleId].filter(Boolean))];
-  if (roleIds.length > 0) {
-    try {
-      const members = await guild.members.fetch();
-      for (const member of members.values()) {
-        if (roleIds.some((roleId) => member.roles.cache.has(roleId))) {
-          recipients.set(member.id, member.user);
-        }
-      }
-    } catch (error) {
-      logger.warn(`Gagal mengambil anggota role Owner/Officer untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
-    }
-  }
-
-  if (recipients.size === 0) {
-    logger.warn(`Tidak ada penerima Owner/Officer untuk notifikasi ${appeal.appeal_code}.`);
+  const recipientIds = new Set([guild.ownerId, ...config.guildStaffUserIds].filter(Boolean));
+  if (recipientIds.size === 0) {
+    logger.warn(`Tidak ada ID penerima Owner/Officer untuk notifikasi ${appeal.appeal_code}.`);
     return 0;
   }
 
@@ -400,7 +379,15 @@ async function notifyReadyGuildStaff(interaction, appeal) {
   }
 
   let delivered = 0;
-  for (const [userId, user] of recipients) {
+  for (const userId of recipientIds) {
+    let user;
+    try {
+      user = await interaction.client.users.fetch(userId);
+    } catch (error) {
+      logger.warn(`Gagal mengambil user Owner/Officer ${userId} untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
+      continue;
+    }
+
     try {
       await user.send({ embeds: [dmEmbed] });
       delivered += 1;

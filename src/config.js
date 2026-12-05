@@ -6,6 +6,10 @@ const config = {
   guildId: process.env.GUILD_ID,
   ownerRoleId: process.env.OWNER_ROLE_ID,
   staffRoleId: process.env.STAFF_ROLE_ID,
+  guildStaffUserIds: (process.env.GUILD_STAFF_USER_IDS || '')
+    .split(',')
+    .map((userId) => userId.trim())
+    .filter(Boolean),
   // Channel IDs (Format Revisi)
   joinAppealChannelId: process.env.JOIN_APPEAL_CHANNEL_ID || process.env.APPEAL_CHANNEL_ID,
   guildAppealChannelId: process.env.GUILD_APPEAL_CHANNEL_ID || process.env.STAFF_CHANNEL_ID,
