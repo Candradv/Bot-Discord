@@ -83,6 +83,9 @@ async function run() {
     if (modal.components.length !== 5 || !readinessLabel || readinessLabel.component.required !== false) {
       throw new Error('Guildless readiness checkbox is missing or the modal is invalid');
     }
+    if (modal.components.some((component) => component.component.type === 4 && component.component.label)) {
+      throw new Error('Text inputs inside Label components must not have their own label');
+    }
 
     await appealInteractions.handleAppealModal(makeInteraction(applicantIds[0], true));
     const readyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[0]);

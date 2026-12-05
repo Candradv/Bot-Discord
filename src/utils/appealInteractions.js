@@ -440,7 +440,6 @@ function createSimplifiedAppealModal() {
 
   const robloxInput = new TextInputBuilder()
     .setCustomId('appeal_input_roblox_username')
-    .setLabel('Roblox Username')
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('Enter your Roblox username (e.g. Builderman)')
     .setMinLength(3)
@@ -449,7 +448,6 @@ function createSimplifiedAppealModal() {
 
   const gearScoreInput = new TextInputBuilder()
     .setCustomId('appeal_input_gear_score')
-    .setLabel('What is your Gear Score (GS)?')
     .setStyle(TextInputStyle.Short)
     .setPlaceholder('Enter your current GS as a whole number (e.g. 16500)')
     .setMinLength(1)
@@ -458,7 +456,6 @@ function createSimplifiedAppealModal() {
 
   const alasanInput = new TextInputBuilder()
     .setCustomId('appeal_input_alasan')
-    .setLabel('Reason for Joining')
     .setStyle(TextInputStyle.Paragraph)
     .setPlaceholder('Tell us why you want to join; you may also include your level and activity')
     .setMinLength(10)
@@ -467,7 +464,6 @@ function createSimplifiedAppealModal() {
 
   const robloxExperienceInput = new TextInputBuilder()
     .setCustomId('appeal_input_roblox_experience')
-    .setLabel('Level / activity and The Forge play schedule')
     .setStyle(TextInputStyle.Paragraph)
     .setPlaceholder('Include your level, activity, and how often/how long you play')
     .setMinLength(2)
