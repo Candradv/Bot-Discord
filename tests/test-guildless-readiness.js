@@ -135,7 +135,7 @@ async function run() {
       modal.components.length !== 5 ||
       !readinessLabel ||
       readinessLabel.component.required !== false ||
-      readinessLabel.component.max_values !== 2 ||
+      readinessLabel.component.max_values !== 1 ||
       !statusOptions.includes('ready') ||
       !statusOptions.includes('penalty') ||
       !modal.components.some((component) =>
@@ -167,6 +167,17 @@ async function run() {
       throw new Error('Unchecked readiness should not notify Owner/Officer');
     }
 
+    let multipleSelectionReply = '';
+    const multipleSelectionInteraction = makeInteraction(applicantIds[4], true, true);
+    multipleSelectionInteraction.editReply = async (payload) => {
+      multipleSelectionReply = payload.content;
+    };
+    await appealInteractions.handleAppealModal(multipleSelectionInteraction);
+    const multipleSelectionAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[4]);
+    if (!multipleSelectionReply.includes('only one') || multipleSelectionAppeal) {
+      throw new Error('More than one guild status option was accepted');
+    }
+
     const penaltyHoursFlow = await openPenaltyHoursForm(applicantIds[2]);
     if (
       penaltyHoursFlow.modal?.components?.[0]?.component?.custom_id !== 'appeal_input_guild_penalty_hours' ||
@@ -193,26 +204,8 @@ async function run() {
       throw new Error('Penalty status and remaining hours were not stored, shown, and sent to Owner/Officer DMs');
     }
 
-    const combinedStatusFlow = await openPenaltyHoursForm(applicantIds[3], true);
-    combinedStatusFlow.interaction.customId = combinedStatusFlow.modal.custom_id;
-    combinedStatusFlow.interaction.fields = {
-      getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? '5' : '',
-    };
-    await appealInteractions.handleAppealModal(combinedStatusFlow.interaction);
-    const combinedStatusAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
-    if (
-      combinedStatusAppeal?.guildless_ready !== 1 ||
-      combinedStatusAppeal?.guild_penalty !== 1 ||
-      combinedStatusAppeal?.guild_penalty_hours !== 5 ||
-      sentStaffDms.length !== 9 ||
-      !sentStaffDms.slice(6).every((title) => title.includes('Applicant Guild Status Update')) ||
-      !sentStaffDmDescriptions.slice(6).every((description) => description.includes('5 hours'))
-    ) {
-      throw new Error('Both guild status checkboxes could not be selected and notified together');
-    }
-
     let invalidPenaltyReply = '';
-    const invalidPenaltyFlow = await openPenaltyHoursForm(applicantIds[4]);
+    const invalidPenaltyFlow = await openPenaltyHoursForm(applicantIds[3]);
     invalidPenaltyFlow.interaction.customId = invalidPenaltyFlow.modal.custom_id;
     invalidPenaltyFlow.interaction.fields = {
       getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? 'unknown' : '',
@@ -222,7 +215,7 @@ async function run() {
       invalidPenaltyReply = payload.content;
     };
     await appealInteractions.handleAppealModal(invalidPenaltyInteraction);
-    const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[4]);
+    const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
     if (!invalidPenaltyReply.includes('whole number of hours') || invalidPenaltyAppeal) {
       throw new Error('A non-numeric remaining penalty time was accepted');
     }

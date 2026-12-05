@@ -550,7 +550,7 @@ function createSimplifiedAppealModal() {
     .setCustomId('appeal_input_guildless_ready')
     .setRequired(false)
     .setMinValues(0)
-    .setMaxValues(2)
+    .setMaxValues(1)
     .setOptions(
       {
         label: 'Yes, I have been guildless for 24 hours and am ready to join',
@@ -577,7 +577,7 @@ function createSimplifiedAppealModal() {
       .setTextInputComponent(robloxExperienceInput),
     new LabelBuilder()
       .setLabel('Guild status')
-      .setDescription('If you check the penalty option, a follow-up asks for the remaining hours.')
+      .setDescription('Choose one status. The penalty option opens a follow-up for remaining hours.')
       .setCheckboxGroupComponent(guildlessReadyInput),
   );
 
@@ -794,6 +794,11 @@ async function handleAppealModal(interaction) {
   const guildStatusSelections = typeof interaction.fields.getCheckboxGroup === 'function'
     ? interaction.fields.getCheckboxGroup('appeal_input_guildless_ready')
     : [];
+  if (Array.isArray(guildStatusSelections) && guildStatusSelections.length > 1) {
+    return interaction.editReply({
+      content: '❌ Please select only one guild status option.',
+    });
+  }
   const guildlessReady = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('ready');
   const guildPenalty = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('penalty');
 
