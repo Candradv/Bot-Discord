@@ -64,7 +64,10 @@ module.exports = {
           await handleStaffWarnModal(interaction);
         } else if (interaction.customId.startsWith('appeal_modal_reject_')) {
           await handleStaffRejectModal(interaction);
-        } else if (interaction.customId === 'appeal_modal_form') {
+        } else if (
+          interaction.customId === 'appeal_modal_form' ||
+          interaction.customId.startsWith('appeal_modal_penalty_hours_')
+        ) {
           await handleAppealModal(interaction);
         } else {
           logger.info(`Generic modal submission received: ${interaction.customId} by ${interaction.user.tag}`);

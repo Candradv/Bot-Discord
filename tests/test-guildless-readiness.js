@@ -69,14 +69,12 @@ async function run() {
     },
   };
 
-  function makeInteraction(userId, ready, penalty = false, remainingHours = 12) {
+  function makeInteraction(userId, ready, penalty = false) {
     const textInputs = {
       appeal_input_roblox_username: 'ReadyPlayer',
       appeal_input_gear_score: '16500',
-      appeal_input_alasan: 'I would like to join the guild. Level 85, active daily, plays every day.',
-      appeal_input_guild_penalty_hours: penalty && remainingHours !== null
-        ? String(remainingHours)
-        : '',
+      appeal_input_alasan: 'I would like to join the guild.',
+      appeal_input_roblox_experience: 'Level 85, active daily, plays every day.',
     };
 
     return {
@@ -96,6 +94,32 @@ async function run() {
     };
   }
 
+  async function openPenaltyHoursForm(userId) {
+    let prompt;
+    const initialInteraction = makeInteraction(userId, false, true);
+    initialInteraction.editReply = async (payload) => {
+      prompt = payload;
+    };
+    await appealInteractions.handleAppealModal(initialInteraction);
+
+    const button = prompt?.components?.[0]?.components?.[0];
+    if (!button) throw new Error('Penalty selection did not prompt for remaining hours');
+
+    let modal;
+    await appealInteractions.handleAppealButton({
+      customId: button.data.custom_id,
+      user: { id: userId },
+      showModal: async (builder) => {
+        modal = builder.toJSON();
+      },
+    });
+
+    return {
+      modal,
+      interaction: makeInteraction(userId, false, true),
+    };
+  }
+
   try {
     const modal = appealInteractions.createSimplifiedAppealModal().toJSON();
     const readinessLabel = modal.components.find((component) =>
@@ -108,7 +132,7 @@ async function run() {
       !statusOptions.includes('ready') ||
       !statusOptions.includes('penalty') ||
       !modal.components.some((component) =>
-        component.component.custom_id === 'appeal_input_guild_penalty_hours')
+        component.component.custom_id === 'appeal_input_roblox_experience')
     ) {
       throw new Error('Guildless readiness checkbox is missing or the modal is invalid');
     }
@@ -136,27 +160,43 @@ async function run() {
       throw new Error('Unchecked readiness should not notify Owner/Officer');
     }
 
-    await appealInteractions.handleAppealModal(makeInteraction(applicantIds[2], false, true));
+    const penaltyHoursFlow = await openPenaltyHoursForm(applicantIds[2]);
+    if (
+      penaltyHoursFlow.modal?.components?.[0]?.component?.custom_id !== 'appeal_input_guild_penalty_hours' ||
+      db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[2])
+    ) {
+      throw new Error('Penalty hours form did not open as a separate step');
+    }
+    penaltyHoursFlow.interaction.customId = penaltyHoursFlow.modal.custom_id;
+    penaltyHoursFlow.interaction.fields = {
+      getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? '12' : '',
+    };
+    await appealInteractions.handleAppealModal(penaltyHoursFlow.interaction);
     const penaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[2]);
     const penaltyStatus = submittedAppealEmbed.data.fields.find((field) => field.name === '🚪 Guild Status');
     if (
       penaltyAppeal?.guild_penalty !== 1 ||
       penaltyAppeal?.guild_penalty_hours !== 12 ||
-      !penaltyAppeal?.reason.includes('plays every day') ||
+      penaltyAppeal?.roblox_experience !== 'Level 85, active daily, plays every day.' ||
       !penaltyStatus?.value.includes('12 hours remaining')
     ) {
       throw new Error('Selected guild penalty and remaining hours were not stored and shown to staff');
     }
 
     let invalidPenaltyReply = '';
-    const invalidPenaltyInteraction = makeInteraction(applicantIds[3], false, true, null);
+    const invalidPenaltyFlow = await openPenaltyHoursForm(applicantIds[3]);
+    invalidPenaltyFlow.interaction.customId = invalidPenaltyFlow.modal.custom_id;
+    invalidPenaltyFlow.interaction.fields = {
+      getTextInputValue: (field) => field === 'appeal_input_guild_penalty_hours' ? 'unknown' : '',
+    };
+    const invalidPenaltyInteraction = invalidPenaltyFlow.interaction;
     invalidPenaltyInteraction.editReply = async (payload) => {
       invalidPenaltyReply = payload.content;
     };
     await appealInteractions.handleAppealModal(invalidPenaltyInteraction);
     const invalidPenaltyAppeal = db.db.prepare('SELECT * FROM appeals WHERE user_id = ?').get(applicantIds[3]);
     if (!invalidPenaltyReply.includes('whole number of hours') || invalidPenaltyAppeal) {
-      throw new Error('A selected guild penalty without remaining hours was accepted');
+      throw new Error('A non-numeric remaining penalty time was accepted');
     }
 
     console.log('Guild status checkboxes, penalty hours, staff embed, and Owner/Officer DMs passed.');

@@ -11,11 +11,34 @@ const {
   TextInputStyle,
   PermissionFlagsBits,
 } = require('discord.js');
+const { randomUUID } = require('node:crypto');
 const { config } = require('../config');
 const db = require('../database/db');
 const logger = require('./logger');
 const { sendAppealLog } = require('./appealLogger');
 const MINIMUM_GEAR_SCORE = 15000;
+const pendingPenaltyAppeals = new Map();
+const PENDING_PENALTY_APPEAL_TTL_MS = 15 * 60 * 1000;
+
+function createPenaltyHoursModal(token) {
+  const penaltyHoursInput = new TextInputBuilder()
+    .setCustomId('appeal_input_guild_penalty_hours')
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder('Enter remaining hours (e.g. 12)')
+    .setMinLength(1)
+    .setMaxLength(9)
+    .setRequired(true);
+
+  return new ModalBuilder()
+    .setCustomId(`appeal_modal_penalty_hours_${token}`)
+    .setTitle('Guild Penalty Time')
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Hours remaining on your guild penalty')
+        .setDescription('Enter the remaining time as a whole number of hours.')
+        .setTextInputComponent(penaltyHoursInput),
+    );
+}
 
 /**
  * Validasi apakah seorang member memiliki izin Staff/Owner
@@ -134,7 +157,7 @@ function buildStaffEmbed(appeal, voteCounts = null) {
       inline: true,
     },
     {
-      name: '📝 Application Details',
+      name: '📝 Reason for Joining',
       value: (appeal.reason || '-').slice(0, 1024),
       inline: false,
     },
@@ -489,18 +512,18 @@ function createSimplifiedAppealModal() {
   const alasanInput = new TextInputBuilder()
     .setCustomId('appeal_input_alasan')
     .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Tell us why you want to join, including your level, activity, and play schedule')
+    .setPlaceholder('Tell us why you want to join; you may also include your level and activity')
     .setMinLength(10)
     .setMaxLength(500)
     .setRequired(true);
 
-  const guildPenaltyHoursInput = new TextInputBuilder()
-    .setCustomId('appeal_input_guild_penalty_hours')
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder('Enter remaining hours (e.g. 12)')
-    .setMinLength(1)
-    .setMaxLength(9)
-    .setRequired(false);
+  const robloxExperienceInput = new TextInputBuilder()
+    .setCustomId('appeal_input_roblox_experience')
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder('Include your level, activity, and how often/how long you play')
+    .setMinLength(2)
+    .setMaxLength(200)
+    .setRequired(true);
 
   const guildlessReadyInput = new CheckboxGroupBuilder()
     .setCustomId('appeal_input_guildless_ready')
@@ -526,15 +549,14 @@ function createSimplifiedAppealModal() {
       .setLabel('Gear Score')
       .setTextInputComponent(gearScoreInput),
     new LabelBuilder()
-      .setLabel('Reason / level / activity / play schedule')
+      .setLabel('Reason for Joining')
       .setTextInputComponent(alasanInput),
     new LabelBuilder()
-      .setLabel('Remaining guild penalty (hours)')
-      .setDescription('Only fill this in if you check the active penalty option.')
-      .setTextInputComponent(guildPenaltyHoursInput),
+      .setLabel('Level / activity and play schedule')
+      .setTextInputComponent(robloxExperienceInput),
     new LabelBuilder()
       .setLabel('Guild status')
-      .setDescription('Check readiness after 24 hours guildless and/or an active penalty.')
+      .setDescription('If you check the penalty option, a follow-up asks for the remaining hours.')
       .setCheckboxGroupComponent(guildlessReadyInput),
   );
 
@@ -546,6 +568,26 @@ function createSimplifiedAppealModal() {
  */
 async function handleAppealButton(interaction) {
   const { customId } = interaction;
+
+  if (customId.startsWith('appeal_btn_penalty_hours_')) {
+    const token = customId.slice('appeal_btn_penalty_hours_'.length);
+    const pending = pendingPenaltyAppeals.get(token);
+    if (!pending || pending.expiresAt <= Date.now()) {
+      pendingPenaltyAppeals.delete(token);
+      return interaction.reply({
+        content: '⏳ This penalty form has expired. Please start your appeal again.',
+        ephemeral: true,
+      });
+    }
+    if (pending.userId !== interaction.user.id) {
+      return interaction.reply({
+        content: '⛔ This penalty form belongs to another applicant.',
+        ephemeral: true,
+      });
+    }
+
+    return interaction.showModal(createPenaltyHoursModal(token));
+  }
 
   // 0. Tombol 'Raid Schedule' pada panel utama
   if (customId === 'appeal_btn_raid_schedule') {
@@ -688,203 +730,274 @@ async function handleAppealButton(interaction) {
  * Handler untuk pengiriman Modal Form Appeal
  */
 async function handleAppealModal(interaction) {
-  if (interaction.customId === 'appeal_modal_form') {
+  if (interaction.customId.startsWith('appeal_modal_penalty_hours_')) {
     await interaction.deferReply({ ephemeral: true });
 
-    const robloxUsername = interaction.fields.getTextInputValue('appeal_input_roblox_username').trim();
-    const gearScoreInput = interaction.fields.getTextInputValue('appeal_input_gear_score').trim();
-    const alasan = (interaction.fields.getTextInputValue('appeal_input_alasan') || '').trim().slice(0, 500);
-    const guildPenaltyHoursInput = (interaction.fields.getTextInputValue('appeal_input_guild_penalty_hours') || '').trim();
-    const guildStatusSelections = typeof interaction.fields.getCheckboxGroup === 'function'
-      ? interaction.fields.getCheckboxGroup('appeal_input_guildless_ready')
-      : [];
-    const guildlessReady = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('ready');
-    const guildPenalty = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('penalty');
-    let guildPenaltyHours = null;
-
-    if (guildPenalty) {
-      const parsedHours = /^\d{1,9}$/.test(guildPenaltyHoursInput)
-        ? Number(guildPenaltyHoursInput)
-        : NaN;
-      if (!Number.isSafeInteger(parsedHours) || parsedHours < 1) {
-        return interaction.editReply({
-          content: '❌ Since you selected the guild penalty checkbox, enter the remaining penalty as a whole number of hours.',
-        });
-      }
-
-      guildPenaltyHours = parsedHours;
-    }
-
-    if (!/^\d{1,9}$/.test(gearScoreInput) || !Number.isSafeInteger(Number(gearScoreInput))) {
+    const token = interaction.customId.slice('appeal_modal_penalty_hours_'.length);
+    const pending = pendingPenaltyAppeals.get(token);
+    if (!pending || pending.expiresAt <= Date.now()) {
+      pendingPenaltyAppeals.delete(token);
       return interaction.editReply({
-        content: '❌ Gear Score must be a whole number between 0 and 999,999,999.',
+        content: '⏳ This penalty form has expired. Please start your appeal again.',
       });
     }
-    const gearScore = Number(gearScoreInput);
-
-    const permanentBlock = db.getPermanentAppealBlockByUser(interaction.user.id);
-    if (permanentBlock) {
+    if (pending.userId !== interaction.user.id) {
       return interaction.editReply({
-        content: '⛔ You are permanently blocked from submitting future appeals because staff verified that your actual Gear Score did not match your submitted value.',
+        content: '⛔ This penalty form belongs to another applicant.',
       });
     }
 
-    // Prevent multiple active appeals
-    const isOwner = isAppealOwner(interaction);
-    const existingActive = db.getActiveAppealByUser(interaction.user.id);
-    if (existingActive && !isOwner) {
+    const hoursInput = (interaction.fields.getTextInputValue('appeal_input_guild_penalty_hours') || '').trim();
+    const parsedHours = /^\d{1,9}$/.test(hoursInput) ? Number(hoursInput) : NaN;
+    if (!Number.isSafeInteger(parsedHours) || parsedHours < 1) {
       return interaction.editReply({
-        content: `⚠️ You already have an active appeal under review (**${existingActive.appeal_code}**). Please wait for the staff decision before submitting another.`,
+        content: '❌ Enter the remaining penalty as a whole number of hours.',
       });
     }
 
-    // Two-day cooldown after the latest final decision; Owners bypass this for testing.
-    const COOLDOWN_MS = 2 * 24 * 60 * 60 * 1000;
-    const latestAppeal = db.getLatestAppealByUser(interaction.user.id);
-    if (!isOwner && latestAppeal && latestAppeal.status !== 'PENDING_REVIEW') {
-      const cooldownStartsAt = latestAppeal.reviewed_at || latestAppeal.created_at;
-      const elapsed = Date.now() - cooldownStartsAt;
-      if (elapsed < COOLDOWN_MS) {
-        const cooldownEndsAt = Math.floor((cooldownStartsAt + COOLDOWN_MS) / 1000);
-        return interaction.editReply({
-          content: `⏳ You are on a **2-day cooldown** after your last appeal.\nYou can submit again <t:${cooldownEndsAt}:R> (<t:${cooldownEndsAt}:f>).`,
-        });
-      }
-    }
-
-    // Validasi konfigurasi channel
-    const targetChannelId = config.guildAppealChannelId || config.staffChannelId;
-    if (!targetChannelId || targetChannelId.trim() === '') {
-      logger.error('GUILD_APPEAL_CHANNEL_ID belum dikonfigurasi pada file .env');
-      return interaction.editReply({
-        content: '⚠️ The appeal channel has not been configured. Please contact the guild staff.',
-      });
-    }
-
-    let staffChannel = null;
-    try {
-      staffChannel = await interaction.client.channels.fetch(targetChannelId);
-    } catch (fetchError) {
-      logger.error(`Gagal mengambil GUILD_APPEAL_CHANNEL_ID (${targetChannelId}):`, fetchError);
-    }
-
-    if (!staffChannel || !staffChannel.isTextBased()) {
-      return interaction.editReply({
-        content: '❌ The appeal channel could not be found or the bot cannot access it.',
-      });
-    }
-
-    // Hitung member rating
-    const memberRating = computeMemberRating(interaction.member);
-
-    // Simpan ke database
-    let appeal;
-    try {
-      appeal = db.createAppeal({
-        userId: interaction.user.id,
-        userTag: interaction.user.tag,
-        robloxUsername,
-        gearScore,
-        reason: alasan,
-        extraInfo: '-',
-        rulesAgreed: 1,
-        memberRating,
-        guildlessReady,
-        guildPenalty,
-        guildPenaltyHours,
-      });
-    } catch (dbError) {
-      logger.error('Gagal menyimpan appeal ke database SQLite:', dbError);
-      return interaction.editReply({
-        content: '❌ Your application could not be saved. Please try again later.',
-      });
-    }
-
-    const initialVotes = { support: 0, against: 0, total: 0 };
-    let staffEmbed;
-    let actionRows;
-    try {
-      staffEmbed = buildStaffEmbed(appeal, initialVotes);
-      actionRows = buildAppealActionRows(appeal.id, initialVotes, false);
-    } catch (embedError) {
-      logger.error(`Gagal membuat embed appeal ${appeal.appeal_code}:`, embedError);
-      db.deleteUnsentAppeal(appeal.id);
-      return interaction.editReply({
-        content: '❌ The form contains invalid data. Please check it and submit again.',
-      });
-    }
-
-    let staffMessage;
-    try {
-      staffMessage = await staffChannel.send({
-        embeds: [staffEmbed],
-        components: actionRows,
-      });
-    } catch (sendError) {
-      logger.error(`Gagal mengirim embed appeal ke channel ${staffChannel.id}:`, sendError);
-      try {
-        db.deleteUnsentAppeal(appeal.id);
-      } catch (deleteError) {
-        logger.error(`Gagal membersihkan appeal ${appeal.appeal_code} yang belum terkirim:`, deleteError);
-      }
-      return interaction.editReply({
-        content: '⚠️ Your application was not sent to the review channel. Please try again or contact the staff.',
-      });
-    }
-
-    try {
-      db.updateAppealMessage(appeal.id, staffChannel.id, staffMessage.id);
-    } catch (trackingError) {
-      logger.error(`Pesan appeal terkirim tetapi gagal menyimpan ID pesannya (${appeal.appeal_code}):`, trackingError);
-      return interaction.editReply({
-        content: '⚠️ Your application was sent, but its delivery status could not be updated. Please contact the staff.',
-      });
-    }
-
-    logger.info(
-      `Appeal ${appeal.appeal_code} (Roblox: ${robloxUsername}) sent to GUILD_APPEAL_CHANNEL_ID (Msg ID: ${staffMessage.id})`
-    );
-
-    await sendAppealLog(interaction.client, {
-      title: 'New Appeal Submitted',
-      color: 0x3498db,
-      fields: [
-        { name: '📋 Appeal ID', value: appeal.appeal_code, inline: true },
-        { name: '👤 Applicant', value: `<@${appeal.user_id}> (${appeal.user_tag})`, inline: true },
-        { name: '🎮 Roblox Username', value: robloxUsername, inline: true },
-        { name: '⚔️ Gear Score', value: `${gearScore.toLocaleString('en-US')} GS`, inline: true },
-        { name: '📝 Application Details', value: alasan.slice(0, 500), inline: false },
-      ],
-    });
-
-    const gearScoreDmSent = await sendGearScoreScreenshotDm(interaction.client, interaction.user.id, appeal);
-    const staffNotifiedCount = guildlessReady
-      ? await notifyReadyGuildStaff(interaction, appeal)
-      : 0;
-
-    const userConfirmEmbed = new EmbedBuilder()
-      .setTitle('✅ Appeal Submitted Successfully')
-      .setDescription(
-        `Thank you, **${interaction.user.username}**.\n\n` +
-        `**${appeal.appeal_code}** • ${robloxUsername} • ${gearScore.toLocaleString('en-US')} GS\n\n` +
-        'Your appeal is under community review.\n\n' +
-        (gearScoreDmSent
-          ? '📸 Reply to the bot DM with a clear Gear Score screenshot.'
-          : '📸 The DM could not be sent. Contact staff and provide a clear Gear Score screenshot.') +
-        (guildlessReady
-          ? staffNotifiedCount > 0
-            ? '\n\n✅ Staff have been notified that you are ready to join.'
-            : '\n\n⚠️ Your readiness was recorded, but staff could not be notified by DM. Please contact them directly.'
-          : '')
-      )
-      .setColor(0x2ecc71)
-      .setFooter({ text: `Appeal ID: ${appeal.appeal_code}` })
-      .setTimestamp();
-
-    return interaction.editReply({
-      embeds: [userConfirmEmbed],
+    pendingPenaltyAppeals.delete(token);
+    return submitAppeal(interaction, {
+      ...pending.formData,
+      guildPenaltyHours: parsedHours,
     });
   }
+
+  if (interaction.customId !== 'appeal_modal_form') return;
+
+  await interaction.deferReply({ ephemeral: true });
+
+  const robloxUsername = interaction.fields.getTextInputValue('appeal_input_roblox_username').trim();
+  const gearScoreInput = interaction.fields.getTextInputValue('appeal_input_gear_score').trim();
+  const alasan = (interaction.fields.getTextInputValue('appeal_input_alasan') || '').trim().slice(0, 500);
+  const robloxExperience = interaction.fields.getTextInputValue('appeal_input_roblox_experience').trim().slice(0, 200);
+  const guildStatusSelections = typeof interaction.fields.getCheckboxGroup === 'function'
+    ? interaction.fields.getCheckboxGroup('appeal_input_guildless_ready')
+    : [];
+  const guildlessReady = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('ready');
+  const guildPenalty = Array.isArray(guildStatusSelections) && guildStatusSelections.includes('penalty');
+
+  if (!/^\d{1,9}$/.test(gearScoreInput) || !Number.isSafeInteger(Number(gearScoreInput))) {
+    return interaction.editReply({
+      content: '❌ Gear Score must be a whole number between 0 and 999,999,999.',
+    });
+  }
+
+  const formData = {
+    robloxUsername,
+    gearScore: Number(gearScoreInput),
+    alasan,
+    robloxExperience,
+    guildlessReady,
+    guildPenalty,
+    guildPenaltyHours: null,
+  };
+
+  if (guildPenalty) {
+    const token = randomUUID();
+    const expiresAt = Date.now() + PENDING_PENALTY_APPEAL_TTL_MS;
+    pendingPenaltyAppeals.set(token, {
+      userId: interaction.user.id,
+      formData,
+      expiresAt,
+    });
+    const expiryTimer = setTimeout(() => pendingPenaltyAppeals.delete(token), PENDING_PENALTY_APPEAL_TTL_MS);
+    expiryTimer.unref();
+
+    const continueButton = new ButtonBuilder()
+      .setCustomId(`appeal_btn_penalty_hours_${token}`)
+      .setLabel('Enter remaining penalty hours')
+      .setStyle(ButtonStyle.Primary);
+
+    return interaction.editReply({
+      content: 'You selected that you are still under a guild penalty. Continue to enter how many hours remain.',
+      components: [new ActionRowBuilder().addComponents(continueButton)],
+    });
+  }
+
+  return submitAppeal(interaction, formData);
+}
+
+async function submitAppeal(interaction, formData) {
+  const {
+    robloxUsername,
+    gearScore,
+    alasan,
+    robloxExperience,
+    guildlessReady,
+    guildPenalty,
+    guildPenaltyHours,
+  } = formData;
+
+  if (!Number.isSafeInteger(gearScore)) {
+    return interaction.editReply({
+      content: '❌ Gear Score must be a whole number between 0 and 999,999,999.',
+    });
+  }
+
+  const permanentBlock = db.getPermanentAppealBlockByUser(interaction.user.id);
+  if (permanentBlock) {
+    return interaction.editReply({
+      content: '⛔ You are permanently blocked from submitting future appeals because staff verified that your actual Gear Score did not match your submitted value.',
+    });
+  }
+
+  // Prevent multiple active appeals
+  const isOwner = isAppealOwner(interaction);
+  const existingActive = db.getActiveAppealByUser(interaction.user.id);
+  if (existingActive && !isOwner) {
+    return interaction.editReply({
+      content: `⚠️ You already have an active appeal under review (**${existingActive.appeal_code}**). Please wait for the staff decision before submitting another.`,
+    });
+  }
+
+  // Two-day cooldown after the latest final decision; Owners bypass this for testing.
+  const COOLDOWN_MS = 2 * 24 * 60 * 60 * 1000;
+  const latestAppeal = db.getLatestAppealByUser(interaction.user.id);
+  if (!isOwner && latestAppeal && latestAppeal.status !== 'PENDING_REVIEW') {
+    const cooldownStartsAt = latestAppeal.reviewed_at || latestAppeal.created_at;
+    const elapsed = Date.now() - cooldownStartsAt;
+    if (elapsed < COOLDOWN_MS) {
+      const cooldownEndsAt = Math.floor((cooldownStartsAt + COOLDOWN_MS) / 1000);
+      return interaction.editReply({
+        content: `⏳ You are on a **2-day cooldown** after your last appeal.\nYou can submit again <t:${cooldownEndsAt}:R> (<t:${cooldownEndsAt}:f>).`,
+      });
+    }
+  }
+
+  // Validasi konfigurasi channel
+  const targetChannelId = config.guildAppealChannelId || config.staffChannelId;
+  if (!targetChannelId || targetChannelId.trim() === '') {
+    logger.error('GUILD_APPEAL_CHANNEL_ID belum dikonfigurasi pada file .env');
+    return interaction.editReply({
+      content: '⚠️ The appeal channel has not been configured. Please contact the guild staff.',
+    });
+  }
+
+  let staffChannel = null;
+  try {
+    staffChannel = await interaction.client.channels.fetch(targetChannelId);
+  } catch (fetchError) {
+    logger.error(`Gagal mengambil GUILD_APPEAL_CHANNEL_ID (${targetChannelId}):`, fetchError);
+  }
+
+  if (!staffChannel || !staffChannel.isTextBased()) {
+    return interaction.editReply({
+      content: '❌ The appeal channel could not be found or the bot cannot access it.',
+    });
+  }
+
+  // Hitung member rating
+  const memberRating = computeMemberRating(interaction.member);
+
+  // Simpan ke database
+  let appeal;
+  try {
+    appeal = db.createAppeal({
+      userId: interaction.user.id,
+      userTag: interaction.user.tag,
+      robloxUsername,
+      gearScore,
+      reason: alasan,
+      extraInfo: '-',
+      robloxExperience,
+      rulesAgreed: 1,
+      memberRating,
+      guildlessReady,
+      guildPenalty,
+      guildPenaltyHours,
+    });
+  } catch (dbError) {
+    logger.error('Gagal menyimpan appeal ke database SQLite:', dbError);
+    return interaction.editReply({
+      content: '❌ Your application could not be saved. Please try again later.',
+    });
+  }
+
+  const initialVotes = { support: 0, against: 0, total: 0 };
+  let staffEmbed;
+  let actionRows;
+  try {
+    staffEmbed = buildStaffEmbed(appeal, initialVotes);
+    actionRows = buildAppealActionRows(appeal.id, initialVotes, false);
+  } catch (embedError) {
+    logger.error(`Gagal membuat embed appeal ${appeal.appeal_code}:`, embedError);
+    db.deleteUnsentAppeal(appeal.id);
+    return interaction.editReply({
+      content: '❌ The form contains invalid data. Please check it and submit again.',
+    });
+  }
+
+  let staffMessage;
+  try {
+    staffMessage = await staffChannel.send({
+      embeds: [staffEmbed],
+      components: actionRows,
+    });
+  } catch (sendError) {
+    logger.error(`Gagal mengirim embed appeal ke channel ${staffChannel.id}:`, sendError);
+    try {
+      db.deleteUnsentAppeal(appeal.id);
+    } catch (deleteError) {
+      logger.error(`Gagal membersihkan appeal ${appeal.appeal_code} yang belum terkirim:`, deleteError);
+    }
+    return interaction.editReply({
+      content: '⚠️ Your application was not sent to the review channel. Please try again or contact the staff.',
+    });
+  }
+
+  try {
+    db.updateAppealMessage(appeal.id, staffChannel.id, staffMessage.id);
+  } catch (trackingError) {
+    logger.error(`Pesan appeal terkirim tetapi gagal menyimpan ID pesannya (${appeal.appeal_code}):`, trackingError);
+    return interaction.editReply({
+      content: '⚠️ Your application was sent, but its delivery status could not be updated. Please contact the staff.',
+    });
+  }
+
+  logger.info(
+    `Appeal ${appeal.appeal_code} (Roblox: ${robloxUsername}) sent to GUILD_APPEAL_CHANNEL_ID (Msg ID: ${staffMessage.id})`
+  );
+
+  await sendAppealLog(interaction.client, {
+    title: 'New Appeal Submitted',
+    color: 0x3498db,
+    fields: [
+      { name: '📋 Appeal ID', value: appeal.appeal_code, inline: true },
+      { name: '👤 Applicant', value: `<@${appeal.user_id}> (${appeal.user_tag})`, inline: true },
+      { name: '🎮 Roblox Username', value: robloxUsername, inline: true },
+      { name: '⚔️ Gear Score', value: `${gearScore.toLocaleString('en-US')} GS`, inline: true },
+      { name: '🕹️ The Forge Play Schedule', value: robloxExperience, inline: true },
+      { name: '📝 Reason for Joining', value: alasan.slice(0, 500), inline: false },
+    ],
+  });
+
+  const gearScoreDmSent = await sendGearScoreScreenshotDm(interaction.client, interaction.user.id, appeal);
+  const staffNotifiedCount = guildlessReady
+    ? await notifyReadyGuildStaff(interaction, appeal)
+    : 0;
+
+  const userConfirmEmbed = new EmbedBuilder()
+    .setTitle('✅ Appeal Submitted Successfully')
+    .setDescription(
+      `Thank you, **${interaction.user.username}**.\n\n` +
+      `**${appeal.appeal_code}** • ${robloxUsername} • ${gearScore.toLocaleString('en-US')} GS\n\n` +
+      'Your appeal is under community review.\n\n' +
+      (gearScoreDmSent
+        ? '📸 Reply to the bot DM with a clear Gear Score screenshot.'
+        : '📸 The DM could not be sent. Contact staff and provide a clear Gear Score screenshot.') +
+      (guildlessReady
+        ? staffNotifiedCount > 0
+          ? '\n\n✅ Staff have been notified that you are ready to join.'
+          : '\n\n⚠️ Your readiness was recorded, but staff could not be notified by DM. Please contact them directly.'
+        : '')
+    )
+    .setColor(0x2ecc71)
+    .setFooter({ text: `Appeal ID: ${appeal.appeal_code}` })
+    .setTimestamp();
+
+  return interaction.editReply({
+    embeds: [userConfirmEmbed],
+  });
 }
 
 /**

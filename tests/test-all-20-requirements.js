@@ -135,7 +135,7 @@ async function run20MandatoryTests() {
   const formInputIds = formModal.components.map((component) => component.component.custom_id);
   if (
     !formInputIds.includes('appeal_input_gear_score') ||
-    !formInputIds.includes('appeal_input_guild_penalty_hours') ||
+    !formInputIds.includes('appeal_input_roblox_experience') ||
     !formInputIds.includes('appeal_input_guildless_ready') ||
     !formModal.components.find((component) =>
       component.component.custom_id === 'appeal_input_guildless_ready')
@@ -177,7 +177,8 @@ async function run20MandatoryTests() {
       getTextInputValue: (field) => {
         if (field === 'appeal_input_roblox_username') return 'RobloxMaster99';
         if (field === 'appeal_input_gear_score') return '6500';
-        if (field === 'appeal_input_alasan') return 'I want to contribute to the guild. Level 85, plays 12 hours daily, every other day.';
+        if (field === 'appeal_input_alasan') return 'I want to contribute to the guild.';
+        if (field === 'appeal_input_roblox_experience') return '12 hours daily, every other day';
         return '';
       },
     },
@@ -190,12 +191,12 @@ async function run20MandatoryTests() {
   console.log('   Gear Score in Embed:', staffEmbedData.data.fields.find((f) => f.name.includes('Gear Score'))?.value);
   console.log('   Appeal Auto-Number in Embed:', staffEmbedData.data.title);
   const gearScoreField = staffEmbedData.data.fields.find((f) => f.name.includes('Gear Score'));
-  const applicationDetailsField = staffEmbedData.data.fields.find((f) => f.name.includes('Application Details'));
+  const playtimeField = staffEmbedData.data.fields.find((f) => f.name.includes('Play Schedule'));
   if (sentToStaffChannelId !== config.staffChannelId || !gearScoreField?.value.includes('6,500 GS')) {
     throw new Error('Gear Score was not included in the staff appeal embed');
   }
-  if (!applicationDetailsField?.value.includes('12 hours daily, every other day')) {
-    throw new Error('The applicant activity and play schedule were not included in the staff appeal embed');
+  if (playtimeField?.value !== '12 hours daily, every other day') {
+    throw new Error('The Forge play schedule was not included in the staff appeal embed');
   }
   if (staffComponents[1].components.length !== 1 || staffComponents[1].components[0].data.label !== 'Manage') {
     throw new Error('Appeal does not have a single Manage button');
@@ -525,7 +526,7 @@ async function run20MandatoryTests() {
         appeal_input_roblox_username: 'CooldownPlayer',
         appeal_input_gear_score: '7000',
         appeal_input_alasan: 'I would like to apply again.',
-        appeal_input_guild_penalty_hours: '',
+        appeal_input_roblox_experience: '12 hours daily, every other day',
       })[field] || '',
     },
     deferReply: async () => {},
@@ -561,7 +562,7 @@ async function run20MandatoryTests() {
         appeal_input_roblox_username: 'ReadyPlayer',
         appeal_input_gear_score: '7000',
         appeal_input_alasan: 'I would like to apply again.',
-        appeal_input_guild_penalty_hours: '',
+        appeal_input_roblox_experience: '12 hours daily, every other day',
       })[field] || '',
     },
     deferReply: async () => {},
@@ -626,7 +627,7 @@ async function run20MandatoryTests() {
         if (field === 'appeal_input_roblox_username') return 'RetryApplicant';
         if (field === 'appeal_input_gear_score') return '7000';
         if (field === 'appeal_input_alasan') return 'Owner cooldown test';
-        if (field === 'appeal_input_guild_penalty_hours') return '';
+        if (field === 'appeal_input_roblox_experience') return '4 hours daily, 5 days per week';
         return '';
       },
     },
