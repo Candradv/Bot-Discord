@@ -22,6 +22,7 @@ Salin `.env.example` sebagai acuan. Isi nilainya melalui environment variables/s
 | `GUILD_ID` | ID server Discord; diperlukan untuk deploy slash commands |
 | `OWNER_ROLE_ID` | ID role Owner |
 | `STAFF_ROLE_ID` | ID role Staff |
+| `GUILD_STAFF_ROLE_ID` | ID role Officer/Staff yang menerima DM kesiapan |
 | `GUILD_STAFF_USER_IDS` | ID user Officer/Owner untuk DM kesiapan; pisahkan beberapa ID dengan koma |
 | `JOIN_APPEAL_CHANNEL_ID` | Channel panel pengajuan |
 | `GUILD_APPEAL_CHANNEL_ID` | Channel untuk hasil formulir/voting |
@@ -55,7 +56,7 @@ Untuk menjalankan secara lokal, buat file `.env` dari `.env.example`, isi variab
 ## Discord setup
 
 - Tambahkan bot ke server dengan scope `bot` dan `applications.commands`.
-- Isi `GUILD_STAFF_USER_IDS` dengan ID akun Officer yang perlu menerima DM kesiapan. Server Owner selalu menerima DM otomatis; konfigurasi privileged intent tidak diperlukan.
+- Aktifkan **Server Members Intent** (privileged intent) di Discord Developer Portal dan isi `GUILD_STAFF_ROLE_ID` agar semua anggota role tersebut menerima DM kesiapan. Server Owner selalu menerima DM otomatis; `GUILD_STAFF_USER_IDS` tetap tersedia untuk penerima tambahan.
 - Atur role/channel ID di environment variables.
 - Gunakan `/setup-appeal` untuk mengirim panel pengajuan ke channel panel yang dikonfigurasi.
 - Jalankan `npm run deploy` setelah menambah atau mengubah slash commands.

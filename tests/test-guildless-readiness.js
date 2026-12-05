@@ -6,6 +6,7 @@ async function run() {
   const previousConfig = {
     ownerRoleId: config.ownerRoleId,
     staffRoleId: config.staffRoleId,
+    guildStaffRoleId: config.guildStaffRoleId,
     guildStaffUserIds: config.guildStaffUserIds,
     guildAppealChannelId: config.guildAppealChannelId,
     appealLogChannelId: config.appealLogChannelId,
@@ -21,7 +22,8 @@ async function run() {
 
   config.ownerRoleId = 'test-owner-role';
   config.staffRoleId = 'test-officer-role';
-  config.guildStaffUserIds = ['test-officer-user', 'test-role-owner-user'];
+  config.guildStaffRoleId = 'test-notification-role';
+  config.guildStaffUserIds = [];
   config.guildAppealChannelId = 'test-staff-channel';
   config.appealLogChannelId = '';
 
@@ -30,10 +32,21 @@ async function run() {
     ['test-officer-user', async (payload) => sentStaffDms.push(`officer:${payload.embeds[0].data.title}`)],
     ['test-role-owner-user', async (payload) => sentStaffDms.push(`role-owner:${payload.embeds[0].data.title}`)],
   ]);
+  const roleMembers = new Map([
+    ['test-officer-user', {
+      id: 'test-officer-user',
+      roles: { cache: new Map([['test-notification-role', {}]]) },
+    }],
+    ['test-role-owner-user', {
+      id: 'test-role-owner-user',
+      roles: { cache: new Map([['test-notification-role', {}]]) },
+    }],
+  ]);
   const guild = {
     id: 'test-guild-id',
     name: 'Test Guild',
     ownerId: 'test-owner-user',
+    members: { fetch: async () => roleMembers },
   };
   const staffChannel = {
     id: config.guildAppealChannelId,
@@ -95,7 +108,7 @@ async function run() {
       throw new Error('Checked readiness was not stored and shown to staff');
     }
     if (sentStaffDms.length !== 3 || !sentStaffDms.every((dm) => dm.includes('Applicant Ready to Join'))) {
-      throw new Error('The server Owner and configured Officer user IDs were not DM notified');
+      throw new Error('The server Owner and all members of the configured Officer role were not DM notified');
     }
     if (!sentApplicantDms.has(applicantIds[0])) {
       throw new Error('Applicant confirmation DM was not sent');

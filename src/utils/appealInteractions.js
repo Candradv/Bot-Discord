@@ -354,6 +354,19 @@ async function notifyReadyGuildStaff(interaction, appeal) {
   }
 
   const recipientIds = new Set([guild.ownerId, ...config.guildStaffUserIds].filter(Boolean));
+  if (config.guildStaffRoleId) {
+    try {
+      const members = await guild.members.fetch();
+      for (const member of members.values()) {
+        if (member.roles.cache.has(config.guildStaffRoleId)) {
+          recipientIds.add(member.id);
+        }
+      }
+    } catch (error) {
+      logger.warn(`Gagal mengambil anggota role ${config.guildStaffRoleId} untuk notifikasi ${appeal.appeal_code}: ${error.message}`);
+    }
+  }
+
   if (recipientIds.size === 0) {
     logger.warn(`Tidak ada ID penerima Owner/Officer untuk notifikasi ${appeal.appeal_code}.`);
     return 0;
